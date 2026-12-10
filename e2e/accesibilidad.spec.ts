@@ -34,6 +34,28 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.locator('.card td.lesson').first().click();
     await expect(page.locator('.selbar')).toBeVisible();
     found.push(...await audit(page, 'horario con un bloque seleccionado'));
+    await page.getByRole('button', { name: /^Ver destinos/ }).click();
+    await page.locator('.destinations li').first().getByRole('button').click();
+    found.push(...await audit(page, 'destinos, con uno por confirmar'));
+    await page.keyboard.press('Escape');
+    await page.locator('summary', { hasText: 'Exportar' }).click();
+    found.push(...await audit(page, 'menú Exportar'));
+    await page.getByRole('menuitem', { name: 'Calendario (.ics)' }).click();
+    await page.getByLabel('Desde').fill('2027-05-21');
+    await page.getByRole('button', { name: 'Agregar', exact: true }).click();
+    await page.getByRole('button', { name: 'Descargar calendario (.ics)' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    found.push(...await audit(page, 'calendario, con errores'));
+    await page.locator('.side .steps a[href="#libres"]').click();
+    await expect(page.locator('table.free-list').first()).toBeVisible();
+    found.push(...await audit(page, 'profesores libres'));
+    // En pantallas angostas cambian la disposición y los textos visibles.
+    await page.setViewportSize({ width: 390, height: 800 });
+    found.push(...await audit(page, 'profesores libres (angosta)'));
+    await page.goto('./#horario');
+    await page.locator('.card td.lesson').first().click();
+    await page.getByRole('button', { name: /^Ver destinos/ }).click();
+    found.push(...await audit(page, 'destinos (angosta)'));
     expect(found).toEqual([]);
   });
 }
