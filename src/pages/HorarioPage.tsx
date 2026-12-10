@@ -12,6 +12,7 @@ import { useMedia, useTouch } from '../ui/useMedia';
 import { lessonColors } from '../ui/color';
 import { UnmetPreferencesReport } from '../ui/UnmetPreferencesReport';
 import { DestinationList } from '../ui/DestinationList';
+import { CalendarExport } from '../ui/CalendarExport';
 import { downloadText, fileSafe } from '../ui/download';
 import { exportTimetableXlsx } from '../ui/exportXlsx';
 
@@ -310,6 +311,7 @@ function AdjustView({ go }: { go: (r: Route) => void }) {
   const messageRef = useRef<HTMLDivElement>(null);
   // La lista de destinos vale para la selección con que se abrió: al cambiarla, se cierra. Así solo se calcula a pedido.
   const [listFor, setListFor] = useState<ActivityKey[] | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   // Qué pasaría en cada lugar: en la barra de selección (SelectionStatus) y, mientras se arrastra, junto al cursor
   // (DragHint), que es donde se está mirando.
   const hintRef = useRef<HintApi>(null);
@@ -446,6 +448,7 @@ function AdjustView({ go }: { go: (r: Route) => void }) {
           <button type="button" className="btn" onClick={() => doPrint(false)}>Imprimir</button>
           <MenuButton label="Exportar" items={[
             { label: 'Guardar como PDF', title: 'En la ventana de impresión, elige "Guardar como PDF" como destino', onClick: () => doPrint(false) },
+            ...(mode === 'sala' ? [] : [{ label: 'Calendario (.ics)', title: 'Para Google Calendar, Outlook o el teléfono', onClick: () => setCalendarOpen(true) }]),
             { label: `Imprimir todos los ${mode === 'curso' ? 'cursos' : mode === 'profesor' ? 'profesores' : 'salas'}`, onClick: () => doPrint(true) },
             { label: 'Excel', onClick: exportXlsx },
             { label: 'CSV', onClick: exportCsv },
@@ -470,6 +473,10 @@ function AdjustView({ go }: { go: (r: Route) => void }) {
       )}
 
       <div className="no-print"><UnmetPreferencesReport project={p} /></div>
+
+      {calendarOpen && mode !== 'sala' && owner && (
+        <CalendarExport project={p} kind={mode} ownerId={owner.id} ownerName={owner.name} onClose={() => setCalendarOpen(false)} />
+      )}
 
       <section className="card no-print" aria-label="Horario">
         <div className="row">
