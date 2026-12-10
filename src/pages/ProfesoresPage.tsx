@@ -47,7 +47,7 @@ export function ProfesoresPage() {
                   const over = x.maxHours != null && l > x.maxHours;
                   return (
                     <tr key={x.id} aria-selected={x.id === selId} onClick={() => setSelId(x.id)} style={{ cursor: 'pointer', background: x.id === selId ? 'var(--accent-soft)' : undefined }}>
-                      <td><button type="button" className="btn ghost small" style={{ padding: 0 }} onClick={() => setSelId(x.id)}>{x.name}</button></td>
+                      <td><button type="button" className="btn ghost small" style={{ padding: 0 }} aria-pressed={x.id === selId} onClick={() => setSelId(x.id)}>{x.name}</button></td>
                       <td><span className={`badge ${over ? 'warn' : ''}`}>{l}{x.maxHours != null ? ` / ${x.maxHours}` : ''}</span></td>
                     </tr>
                   );
@@ -81,7 +81,7 @@ export function ProfesoresPage() {
 
               <h3>Disponibilidad</h3>
               <p className="small muted">Haz clic en los bloques en que <b>no</b> puede hacer clases. Clic en el nombre del día para marcar o desmarcar el día completo.</p>
-              <WeekGrid school={p.school}
+              <WeekGrid school={p.school} label={`Horas en que ${t.name} no puede hacer clases`} interactive
                 dayHeader={(d) => (
                   <button type="button" className="btn ghost small" onClick={() => setT((x) => {
                     const keys = slots[d].map((pid) => slotKey(d, pid));
@@ -97,6 +97,7 @@ export function ProfesoresPage() {
                   return {
                     className: `toggle ${off ? 'off' : ''}`,
                     title: off ? 'No disponible (clic para habilitar)' : 'Disponible (clic para bloquear)',
+                    selected: off,
                     onClick: () => setT((x) => { x.unavailable = off ? x.unavailable.filter((y) => y !== k) : [...x.unavailable, k]; }),
                   };
                 }} />
