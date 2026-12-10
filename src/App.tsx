@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isStale, needsBackup, useCurrent, useProjects } from './store/projects';
 import { stepsDone, validate, type Issue, type Step } from './domain/validate';
 import { ProyectosPage } from './pages/ProyectosPage';
@@ -11,6 +11,7 @@ import { ElectivosPage } from './pages/ElectivosPage';
 import { ReglasPage } from './pages/ReglasPage';
 import { GenerarPage } from './pages/GenerarPage';
 import { HorarioPage } from './pages/HorarioPage';
+import { LibresPage } from './pages/LibresPage';
 import { AcercaPage } from './pages/AcercaPage';
 import { HealthNotices } from './ui/HealthNotices';
 import { ImportReportCard } from './ui/ImportReportCard';
@@ -20,7 +21,7 @@ import { SyncStatus } from './ui/SyncStatus';
 import { UndoControls } from './ui/UndoControls';
 import { SidebarAccount } from './ui/AccountCard';
 
-export type Route = Step | 'generar' | 'horario' | 'proyectos' | 'acerca';
+export type Route = Step | 'generar' | 'horario' | 'libres' | 'proyectos' | 'acerca';
 
 const STEPS: { phase: string; items: { id: Route; label: string }[] }[] = [
   { phase: 'Datos del colegio', items: [
@@ -35,11 +36,17 @@ const STEPS: { phase: string; items: { id: Route; label: string }[] }[] = [
   { phase: 'Horario', items: [{ id: 'generar', label: 'Generar' }, { id: 'horario', label: 'Ver y ajustar' }] },
 ];
 const ALL = STEPS.flatMap((s) => s.items.map((i) => i.id));
+/** Consultas para usar durante el año. No son pasos: no llevan número ni cuentan en "5/9". */
+const DAILY: { id: Route; label: string }[] = [{ id: 'libres', label: 'Profesores libres' }];
+const TITLES: Partial<Record<Route, string>> = {
+  ...Object.fromEntries([...STEPS.flatMap((s) => s.items), ...DAILY].map((i) => [i.id, i.label])),
+  salas: 'Asignaturas y salas', acerca: 'Acerca de',
+};
 
 function useHashRoute(): [Route, (r: Route) => void] {
   const read = () => {
     const h = location.hash.slice(1) as Route;
-    return ALL.includes(h) || h === 'proyectos' || h === 'acerca' || h === 'salas' ? h : 'jornada';
+    return ALL.includes(h) || DAILY.some((i) => i.id === h) || h === 'proyectos' || h === 'acerca' || h === 'salas' ? h : 'jornada';
   };
   const [route, setRoute] = useState<Route>(read);
   useEffect(() => {
@@ -67,7 +74,17 @@ export default function App() {
   }, [project]);
 
   const [menuOpen, setMenuOpen] = useState(false);
-  useEffect(() => { window.scrollTo(0, 0); }, [route]);
+  // Al cambiar de pantalla, el foco pasa al contenido: con teclado o lector de pantalla se sigue desde ahí y no desde el
+  // menú, que además puede haberse cerrado. Al abrir la app no se mueve.
+  const mainRef = useRef<HTMLElement>(null);
+  const shownRoute = useRef(route);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    if (shownRoute.current !== route) mainRef.current?.focus({ preventScroll: true });
+    shownRoute.current = route;
+  }, [route]);
+  const title = project && route !== 'proyectos' ? TITLES[route] : undefined;
+  useEffect(() => { document.title = title ? `${title} · Horarios Web` : 'Horarios Web'; }, [title]);
 
   if (!hydrated) return <div className="welcome"><p className="muted">Cargando…</p></div>;
   if (route === 'acerca') return <><HealthNotices /><AcercaPage back={() => history.length > 1 ? history.back() : go(project ? 'jornada' : 'proyectos')} /></>;
@@ -104,6 +121,7 @@ export default function App() {
     case 'reglas': page = <ReglasPage />; break;
     case 'generar': page = <GenerarPage issues={issues} go={go} />; break;
     case 'horario': page = <HorarioPage go={go} />; break;
+    case 'libres': page = <LibresPage go={go} />; break;
   }
 
   let n = 0;
@@ -111,12 +129,14 @@ export default function App() {
   const stepLabel = STEPS.flatMap((ph) => ph.items).find((it) => it.id === ALL[stepIndex])?.label;
   return (
     <div className="app">
+      {/* Un botón y no un enlace: el hash de la URL elige la pantalla. */}
+      <button type="button" className="btn skip-link no-print" onClick={() => mainRef.current?.focus()}>Saltar al contenido</button>
       <aside className={`side no-print${menuOpen ? ' open' : ''}`}>
         <div className="side-top">
           <a className="brand" href="#proyectos" title="Ir al inicio" onClick={() => select(null)}><img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />Horarios Web</a>
           {/* Solo en pantallas angostas: el menú completo ocupaba toda la primera pantalla del teléfono. */}
           <button type="button" className="btn small menu-toggle" aria-expanded={menuOpen} aria-controls="side-menu" onClick={() => setMenuOpen((o) => !o)}>
-            {stepIndex >= 0 ? `${stepIndex + 1}/${ALL.length} · ${stepLabel}` : 'Menú'} <span aria-hidden="true">{menuOpen ? '▴' : '▾'}</span>
+            {stepIndex >= 0 ? `${stepIndex + 1}/${ALL.length} · ${stepLabel}` : TITLES[route] ?? 'Menú'} <span aria-hidden="true">{menuOpen ? '▴' : '▾'}</span>
           </button>
         </div>
         {/* Elegir un paso cierra el menú desplegado (en el teléfono). */}
@@ -152,6 +172,12 @@ export default function App() {
                 </li>
               )),
             ])}
+            <li className="phase">Uso diario</li>
+            {DAILY.map((it) => (
+              <li key={it.id}>
+                <a href={`#${it.id}`} aria-current={route === it.id ? 'page' : undefined}><span className="num" aria-hidden="true">?</span>{it.label}</a>
+              </li>
+            ))}
           </ul>
         </nav>
         <div className="foot">
@@ -164,11 +190,11 @@ export default function App() {
         </div>
         </div>
       </aside>
-      <main className="main">
+      <main className="main" ref={mainRef} tabIndex={-1}>
         <HealthNotices /><ImportReportCard />
         {page}
         {/* Paso siguiente al terminar la pantalla. En Generar el siguiente paso ya lo ofrece el resultado. */}
-        {next && route !== 'generar' && route !== 'horario' && (
+        {next && stepIndex >= 0 && route !== 'generar' && route !== 'horario' && (
           <div className="next-step no-print"><a className="btn primary" href={`#${next}`}>Siguiente: {nextLabel} →</a></div>
         )}
       </main>

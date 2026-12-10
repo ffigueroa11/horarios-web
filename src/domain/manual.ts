@@ -5,7 +5,7 @@
 // Las reglas "preferibles" no se revisan.
 import type { ActivityKey, Placement, Project } from './types';
 import { activityKey, parseActivityKey, slotKey } from './types';
-import { courseStudentSets, effectiveDivisions, parallelRows, unitById, unitIdOf, type Unit } from './units';
+import { courseStudentSets, effectiveDivisions, parallelRows, unitById, unitIdOf, units, type Unit } from './units';
 
 export interface Lesson {
   pl: Placement;
@@ -29,6 +29,18 @@ export function lessons(p: Project): Lesson[] {
     out.push({ pl, unit, idx, dur: unit.blocks[idx], startIdx });
   }
   return out;
+}
+
+/** Día y horas que ocuparía un bloque de `dur` tramos que empieza en `startIdx`: "jueves de 09:45 a 11:15". */
+export function when(p: Project, day: number, startIdx: number, dur: number): string {
+  const first = p.school.periods[startIdx], last = p.school.periods[startIdx + dur - 1] ?? first;
+  return `${p.school.days[day]?.toLowerCase() ?? ''} de ${first?.start ?? ''} a ${last?.end ?? ''}`;
+}
+
+/** Bloques de la carga y los electivos que no están en el horario: se agregaron o cambiaron después de generarlo. */
+export function unplaced(p: Project, all: Lesson[] = lessons(p)): { unit: Unit; dur: number }[] {
+  const placed = new Set(all.map((l) => l.pl.key));
+  return units(p).flatMap((unit) => unit.blocks.map((dur, i) => ({ unit, dur, i })).filter(({ i }) => !placed.has(activityKey(unit.id, i))));
 }
 
 export interface LessonHit { lesson: Lesson; start: boolean }
