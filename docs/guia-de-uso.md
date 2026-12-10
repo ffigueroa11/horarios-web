@@ -141,6 +141,12 @@ Mira el horario por curso, profesor o sala.
 - **Mover o intercambiar:** haz clic en el lugar, o arrastra el bloque hasta él. Al arrastrar, la explicación aparece
   junto al cursor.
 - **Fijar 📌:** el bloque se mantiene en su lugar al generar de nuevo. Todo bloque que mueves o intercambias queda fijado.
+- **Ver destinos:** en la barra, lista todos los lugares adonde puede ir el bloque, empezando por los que menos alteran el
+  horario. Cada uno dice si el lugar está libre o con qué se intercambia, y qué cambiaría: preferencias que se dejan de
+  cumplir, un profesor que tendría que venir otro día, ventanas o bloques fijados que se moverían. Nada se mueve hasta
+  que presionas **Confirmar**, y se puede **Deshacer**.
+- **Con el teclado:** recorre la grilla con las flechas (Inicio y Fin van al primer y último día) y elige con Enter. Tab
+  sale de la grilla hacia **Ver destinos**.
 - **Soltar la selección:** haz clic de nuevo en el bloque, usa **Cancelar** o presiona Esc.
 - **En el teléfono:** se ve un día a la vez (elige el día arriba de la grilla). Toca un bloque para seleccionarlo y luego
   un lugar: el primer toque dice qué pasaría y el segundo lo hace. Los pasos del menú se abren con el botón de arriba.
@@ -158,10 +164,50 @@ bloques fijados se mantienen y el resto se reorganiza.
 | Opción | Resultado |
 |---|---|
 | **Imprimir** | El horario que estás viendo |
+| **Guardar como PDF** | Lo mismo: en la ventana de impresión, elige "Guardar como PDF". El archivo ya trae el nombre del profesor o curso |
+| **Calendario (.ics)** | El horario de ese profesor o curso para Google Calendar, Outlook o el teléfono |
 | **Imprimir todos los cursos** (o profesores, o salas) | Todos los de la vista actual |
 | **Excel** | Un listado y una hoja por curso y por profesor |
 | **CSV** | El listado, para otras planillas |
 | **Archivo .fet** | Los datos para abrir en FET de escritorio |
+
+Para entregar a un profesor solo su horario, elige **Profesores**, su nombre y luego **Guardar como PDF** o
+**Calendario (.ics)**.
+
+#### Calendario (.ics)
+
+1. Escribe el primer y el último día de clases. La app no los conoce ni los propone.
+2. Agrega los **días sin clases**: feriados, vacaciones o interferiados. Puede ser un día o un rango.
+3. Revisa la zona horaria (por defecto, Chile continental). Las clases mantienen su hora al cambiar la hora de invierno o
+   verano.
+4. En un curso con divisiones o electivos puedes elegir el grupo, para que el calendario traiga solo las clases de esos
+   alumnos.
+5. **Descargar calendario** y abre el archivo, o impórtalo en tu aplicación.
+
+Las fechas quedan guardadas con el horario para no repetirlas con cada profesor. El archivo se crea en tu equipo: no se
+envía a ningún servicio. Si después cambia el horario, descárgalo e impórtalo de nuevo. Cada clase conserva su
+identificador, pero que se actualice en vez de duplicarse depende de la aplicación: **impórtalo en un calendario aparte**,
+así puedes borrarlo completo y volver a empezar.
+
+### 11. Durante el año: profesores libres
+
+En **Profesores libres** (en el menú, bajo **Uso diario**) elige un día y un bloque. Cada profesor aparece en un grupo:
+
+| Grupo | Qué significa |
+|---|---|
+| **Libres y disponibles** | Sin clases a esa hora y sin nada registrado que lo impida |
+| **Por confirmar** | No aparece con clases, pero el horario está incompleto o los datos cambiaron después de generarlo |
+| **Con restricciones del colegio** | Consejo de profesores, máximo de días o de horas diarias, o bloque sin clases |
+| **No disponibles** | Marcaron que no pueden a esa hora |
+| **Realizando clases** | Qué clase tienen, con qué curso y en qué sala |
+
+También ves sus asignaturas, sus horas de ese día y de la semana, y si tiene clases justo antes o después. Aparecen primero
+quienes ya tienen clases ese día.
+
+> **Libre no significa autorizado para reemplazar.** La app no sabe si la persona está en el colegio, si puede dictar esa
+> asignatura ni qué permite su contrato. Confírmalo antes de asignar un reemplazo.
+
+La consulta no cambia el horario ni registra reemplazos.
 
 ## Cuando no se puede generar
 
@@ -291,8 +337,8 @@ Revisa el informe con calma. No todo tiene equivalente:
 
 ## Sin conexión
 
-Una vez que termina la instalación del caché sin conexión, la app puede abrirse, generar horarios e importar y exportar
-Excel sin internet, aunque no hayas usado Excel antes. Si la instalación aún no termina, vuelve a conectarte.
+Una vez que termina la instalación del caché sin conexión, la app puede abrirse, generar horarios, consultar profesores
+libres, crear calendarios e importar y exportar Excel sin internet, aunque no hayas usado Excel antes. Si la instalación aún no termina, vuelve a conectarte.
 
 Cuando hay una versión nueva, aparece **Actualizar ahora**.
 

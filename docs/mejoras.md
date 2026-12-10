@@ -212,7 +212,7 @@ avisa tramos que terminan antes de empezar o se cruzan con el anterior (aviso, p
 | T6 | No había política de seguridad de contenido (CSP) | CSP en [`vercel.json`](../vercel.json): una para la página y otra para el motor, que necesita `'unsafe-eval'` además de `'wasm-unsafe-eval'` ([arquitectura](arquitectura.md#seguridad-del-sitio)). `vite preview` envía las mismas cabeceras, así que todas las pruebas de navegador corren con ella. El inicio de sesión con Firebase no tiene prueba automática; se probó a mano en producción | S–M | Corregido |
 | T7 | La compilación del motor no verificaba el origen: [`build-engine.sh`](../engine/build-engine.sh) no comprobaba el `.tar.xz`, y `emsdk` y `aqtinstall` no estaban fijados | La fuente se comprueba por SHA-256 (firma del autor verificada al registrarla), `emsdk` y `aqtinstall` están fijados, y [`engine.sha256`](../engine/engine.sha256) registra el motor publicado, que una prueba revisa. El script no se volvió a ejecutar completo | S | Corregido |
 | T8 | Las acciones de GitHub usaban etiquetas, no commits fijos | Fijadas por SHA, con la versión en un comentario para Dependabot | S | Corregido |
-| T9 | No se ha hecho una auditoría de accesibilidad | [`accesibilidad.spec.ts`](../e2e/accesibilidad.spec.ts) audita con axe (WCAG 2.1 AA) todas las pantallas en modo claro y oscuro, y falla con problemas graves. Lo que encontró, contraste, se corrigió: colores de estado más oscuros en modo claro, texto de cada clase elegido según su color (`lessonColors`) y bloques atenuados sin transparencia. Falta probar a mano con teclado y lector de pantalla | S | Corregido |
+| T9 | No se ha hecho una auditoría de accesibilidad | [`accesibilidad.spec.ts`](../e2e/accesibilidad.spec.ts) audita con axe (WCAG 2.1 AA) todas las pantallas en modo claro y oscuro, y falla con problemas graves. Lo que encontró, contraste, se corrigió: colores de estado más oscuros en modo claro, texto de cada clase elegido según su color (`lessonColors`) y bloques atenuados sin transparencia. La fase 3 agregó el uso completo con teclado ([detalle](arquitectura.md#accesibilidad)), con pruebas en Chromium, Firefox y WebKit. Falta probar a mano con un lector de pantalla | S | Corregido |
 
 ### Mediciones con archivos reales
 
@@ -283,8 +283,8 @@ Estas funciones cubren lo que hoy el [importador de FET](../src/domain/fetImport
 
 | Id | Función | Por qué | Base técnica | Esfuerzo |
 |---|---|---|---|---|
-| F13 | **"¿Quién está libre?"** para reemplazos | Es un uso diario, no solo una vez al año | Consulta sobre los datos existentes, sin el motor | S–M |
-| F14 | **Compartir sin servidor** | Entregar el horario a cada profesor | Un PDF por profesor, o un `.ics` por persona | S–M |
+| F13 | **"¿Quién está libre?"** para reemplazos (aplicada: [profesores libres](arquitectura.md#profesores-libres)) | Es un uso diario, no solo una vez al año | Consulta sobre los datos existentes, sin el motor | S–M |
+| F14 | **Compartir sin servidor** (aplicada: PDF por persona con la impresión del navegador y [calendario .ics](arquitectura.md#calendario-ics)) | Entregar el horario a cada profesor | Un PDF por profesor, o un `.ics` por persona | S–M |
 | F15 | **Plantillas de plan de estudios por nivel** | Acelera la configuración inicial | Usa `Course.level`. Requiere confirmar los planes vigentes del Mineduc | M |
 | F16 | **Horas lectivas y no lectivas** | `maxHours` solo avisa sobrecarga | Requiere confirmar con colegios la normativa vigente y cómo se calcula | M |
 
@@ -349,7 +349,7 @@ el contexto y las decisiones de la revisión original.
 | **0. Correcciones** (aplicada) | E1 a E5, E7 a E11, T1, T2, T5 | 3–5 días |
 | **1. Mejor diagnóstico** (aplicada) | F1, F2, semilla, E6, T4 | 1–2 semanas |
 | **2. Confianza** (aplicada) | F5, F6, T3, T6, T7, T9 | 1–2 semanas |
-| **3. Uso diario** | F3, F13, F14 | 2–3 semanas |
+| **3. Uso diario** (aplicada) | F3, F13, F14 | 2–3 semanas |
 | **4. Modelo más rico** | F7 a F12, según lo que pidan los colegios | Semanas por función |
 
 Las fases 0 a 2 no cambian el modelo de datos. La fase 4 sí, así que conviene tener antes F5, F6 y T4.

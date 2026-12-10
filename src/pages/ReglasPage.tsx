@@ -57,7 +57,7 @@ export function ReglasPage() {
       <section className="card">
         <h2>Consejo de profesores</h2>
         <p className="small muted">Bloques reservados en que ningún profesor hace clases (consejo, reunión de departamento, orientación). Haz clic para marcar o desmarcar.</p>
-        <WeekGrid school={p.school} cell={(d, per) => {
+        <WeekGrid school={p.school} label="Consejo de profesores" interactive cell={(d, per) => {
           const k = slotKey(d, per.id);
           if (p.school.closed.includes(k)) return { className: 'closed' };
           const on = r.teacherMeetingSlots.includes(k);
@@ -65,6 +65,7 @@ export function ReglasPage() {
             className: `toggle ${on ? 'off' : ''}`,
             title: on ? 'Reservado para el consejo (clic para liberar)' : 'Libre (clic para reservar)',
             content: on ? <span className="small">Consejo</span> : null,
+            selected: on,
             onClick: () => setR((x) => { x.teacherMeetingSlots = on ? x.teacherMeetingSlots.filter((y) => y !== k) : [...x.teacherMeetingSlots, k]; }),
           };
         }} />

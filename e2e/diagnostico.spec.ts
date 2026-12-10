@@ -31,8 +31,8 @@ test('diagnóstico demostrado antes de generar, alternativa evaluada y cambio ap
   await expect(panel(page)).toContainText('Más tiempo de cálculo no lo resuelve');
   await expect(page.getByRole('button', { name: 'Generar horario' })).toBeEnabled();
 
+  // Que mientras tanto no se pueda generar se comprueba en la prueba siguiente: aquí la evaluación puede durar milisegundos.
   await panel(page).getByRole('button', { name: 'Evaluar alternativas' }).click();
-  await expect(page.getByRole('button', { name: 'Generar horario' })).toBeDisabled();
   const works = page.getByTestId('alternativas').locator('.finding', { hasText: 'Funciona' }).first();
   await expect(works).toBeVisible({ timeout: 120_000 });
   await expect(works).toContainText('Suponer que Constanza Pizarro está disponible en todos los bloques');
@@ -70,6 +70,7 @@ test('detener la evaluación libera el motor y no cambia los datos', async ({ br
   await openGenerar(page);
   await panel(page).getByRole('button', { name: 'Evaluar alternativas' }).click();
   await expect(panel(page)).toContainText('Evaluando 1 de');
+  await expect(page.getByRole('button', { name: 'Generar horario' })).toBeDisabled();
   await panel(page).getByRole('button', { name: 'Detener' }).click();
   await expect(panel(page)).toContainText('Evaluación detenida.');
   const list = page.getByTestId('alternativas');

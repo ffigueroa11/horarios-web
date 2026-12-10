@@ -72,17 +72,17 @@ export function JornadaPage() {
               {school.periods.map((x, i) => (
                 <tr key={x.id}>
                   <td><TextInput value={x.label} ariaLabel="Nombre del tramo" onChange={(v) => setPeriod(x.id, { label: v })} /></td>
-                  <td><input className="input time" type="time" value={x.start} onChange={(e) => setPeriod(x.id, { start: e.target.value })} aria-label="Inicio" /></td>
-                  <td><input className="input time" type="time" value={x.end} onChange={(e) => setPeriod(x.id, { end: e.target.value })} aria-label="Término" /></td>
+                  <td><input className="input time" type="time" value={x.start} onChange={(e) => setPeriod(x.id, { start: e.target.value })} aria-label={`Inicio de ${x.label}`} /></td>
+                  <td><input className="input time" type="time" value={x.end} onChange={(e) => setPeriod(x.id, { end: e.target.value })} aria-label={`Término de ${x.label}`} /></td>
                   <td>
-                    <select className="input" value={x.kind} aria-label="Tipo" onChange={(e) => setPeriod(x.id, { kind: e.target.value as Period['kind'] })}>
+                    <select className="input" value={x.kind} aria-label={`Tipo de ${x.label}`} onChange={(e) => setPeriod(x.id, { kind: e.target.value as Period['kind'] })}>
                       <option value="clase">Clase</option><option value="recreo">Recreo</option><option value="almuerzo">Almuerzo</option>
                     </select>
                   </td>
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    <button type="button" className="icon-btn" aria-label="Subir" onClick={() => move(i, -1)} disabled={i === 0}>↑</button>
-                    <button type="button" className="icon-btn" aria-label="Bajar" onClick={() => move(i, 1)} disabled={i === school.periods.length - 1}>↓</button>
-                    <button type="button" className="icon-btn" aria-label="Eliminar tramo" onClick={() => removePeriod(x.id)}>✕</button>
+                    <button type="button" className="icon-btn" aria-label={`Subir ${x.label}`} onClick={() => move(i, -1)} disabled={i === 0}>↑</button>
+                    <button type="button" className="icon-btn" aria-label={`Bajar ${x.label}`} onClick={() => move(i, 1)} disabled={i === school.periods.length - 1}>↓</button>
+                    <button type="button" className="icon-btn" aria-label={`Eliminar ${x.label}`} onClick={() => removePeriod(x.id)}>✕</button>
                   </td>
                 </tr>
               ))}
@@ -94,13 +94,14 @@ export function JornadaPage() {
       <section className="card">
         <h2>Tramos sin clases</h2>
         <p className="muted small">Marca los bloques que no se usan en un día específico; por ejemplo, la tarde del viernes en una jornada corta. Haz clic para cambiar.</p>
-        <WeekGrid school={school} cell={(d, per) => {
+        <WeekGrid school={school} label="Tramos sin clases" interactive cell={(d, per) => {
           const k = slotKey(d, per.id);
           const closed = school.closed.includes(k);
           return {
             className: `toggle ${closed ? 'closed' : 'allowed'}`,
             content: closed ? <span className="small muted">Sin clases</span> : null,
             title: closed ? 'Sin clases (clic para habilitar)' : 'Con clases (clic para cerrar)',
+            selected: closed,
             onClick: () => update((dr) => {
               dr.school.closed = closed ? dr.school.closed.filter((x) => x !== k) : [...dr.school.closed, k];
             }),

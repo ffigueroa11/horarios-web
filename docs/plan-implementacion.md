@@ -1,6 +1,6 @@
 # Plan de implementación
 
-Fecha de referencia: 26 de noviembre de 2026. Base: `d7f5b306` (18 de noviembre).
+Fecha de referencia: 10 de diciembre de 2026. Base: `b34c874` (27 de noviembre).
 Este archivo centraliza la planificación futura; [mejoras.md](mejoras.md), [revision-arquitectura.md](revision-arquitectura.md)
 e [ia.md](ia.md) mantienen sus hallazgos, resultados y diseños históricos.
 
@@ -12,15 +12,22 @@ e [ia.md](ia.md) mantienen sus hallazgos, resultados y diseños históricos.
 - No enviar datos académicos sin autorización explícita. Las pruebas no usan datos reales identificables.
 - Una rama y PR por entrega; no integrar si CI falla. Cualquier cambio de configuración externa se revisa por separado.
 
+## Pendientes de fases anteriores
+
+- **Fase 1 y hotfix:** probar a mano en el alojamiento el inicio de sesión con Google y con correo, y la sincronización
+  entre dos navegadores, con Firebase 13.4.0 y la CSP actual. No tiene prueba automática.
+- **Fase 2:** medir con los `.fet` reales los 15 s por alternativa y el orden de los cambios.
+- **Accesibilidad (T9):** probar a mano con un lector de pantalla (NVDA o VoiceOver).
+
 ## Fases
 
 | Fase | Entrega | Estado |
 |---|---|---|
 | 0 | Saneamiento técnico y documentación | Completada (PR #13) |
 | 1 | Seguridad y persistencia | Integrada (PR #14); pendiente la validación en el alojamiento |
-| 2 | Diagnóstico avanzado de generación (F3) | Implementada en `fase-2/diagnostico-avanzado`, con `main` incorporado; PR por abrir |
+| 2 | Diagnóstico avanzado de generación (F3) | Integrada (PR #17), con la CI aprobada; pendiente medir con los `.fet` reales |
 | — | Hotfix: Firebase 13.4.0 con dependencias coherentes | Integrado (PR #15) |
-| 3 | Herramientas de uso diario (F13, F14) | Pendiente |
+| 3 | Herramientas de uso diario (F13, F14) | Implementada en `fase-3/herramientas-uso-diario`; falta el PR y su CI |
 | 4 | Ampliación del modelo académico | Pendiente, según demanda |
 | 5 | Asistencia opcional con IA | Pendiente, según resultados |
 
@@ -69,8 +76,10 @@ Implementado el 26 de noviembre:
 
 Estado al 26 de noviembre: la rama incorpora `main` con el hotfix de Firebase (PR #15), sin conflictos. Verificación
 después de incorporarlo: lint, tipos y build correctos; 174 pruebas aprobadas (7 omitidas), incluida la de versiones de
-Firebase; Playwright 53 aprobadas en los cuatro perfiles. Falta: abrir el PR con la CI completa (incluido
-`test:firestore`) y medir el tiempo por alternativa con los `.fet` reales.
+Firebase; Playwright 53 aprobadas en los cuatro perfiles.
+
+Integrada en `main` el 27 de noviembre con el PR #17 (`b34c874`). Los cinco trabajos de CI pasaron, incluido
+`test:firestore`, y Vercel publicó la versión.
 
 ### Hotfix de Firebase
 
@@ -82,8 +91,8 @@ El PR #12 de Dependabot (firebase 13.2.0 → 13.4.0 y otras ocho actualizaciones
   `src/cloud/firebaseVersions.test.ts`, que falla si un lockfile vuelve a mezclar versiones.
 - Verificación local: lint, tipos y build correctos; 149 pruebas aprobadas (7 omitidas); Playwright 48 aprobadas en los
   cuatro perfiles; `npm audit --omit=dev` sin vulnerabilidades. La vista previa de Vercel de la rama compila.
-- Integrado en `main` con el PR #15 e incorporado a la fase 2. Queda probar a mano el inicio de sesión y la
-  sincronización en el alojamiento, y revisar que Dependabot rehaga el PR #12 sin Firebase.
+- Integrado en `main` con el PR #15 e incorporado a la fase 2. Dependabot reemplazó el PR #12 por el #16, sin Firebase.
+  Queda probar a mano el inicio de sesión y la sincronización en el alojamiento.
 
 ### Fase 3: uso diario
 
@@ -91,6 +100,25 @@ El PR #12 de Dependabot (firebase 13.2.0 → 13.4.0 y otras ocho actualizaciones
 - F14: exportación individual y calendario ICS; definir fechas y zona horaria antes de implementar.
 - Revisar navegación por teclado y lector de pantalla, además de axe.
 - Cierre: casos reales anonimizados, pruebas de reglas y navegación accesible.
+
+Implementado el 10 de diciembre:
+
+- **F13**, `domain/libres.ts` y la pantalla "Profesores libres": separa libre, en clases, no disponible, con restricciones
+  del colegio y por confirmar. Con el horario incompleto o desactualizado no afirma que alguien esté libre, y advierte
+  que libre no es autorización para reemplazar.
+- **Destinos**, `domain/relocate.ts` y "Ver destinos" en Ver y ajustar: los mismos lugares válidos de la grilla, ordenados
+  por impacto y con confirmación.
+- **F14**, `domain/ics.ts`: calendario por profesor o curso, con período, zona horaria y días sin clases que escribe el
+  usuario. El PDF usa la impresión del navegador, con el nombre de la persona y la fecha del horario. Se agregó
+  `Project.calendar`, opcional, sin cambiar la versión de los respaldos.
+- **Accesibilidad:** grillas con flechas, foco al cambiar de pantalla, confirmaciones y menús con teclado, y axe en las
+  pantallas nuevas (claro, oscuro y angosta).
+- Sin dependencias nuevas ni cambios en el motor, la CSP, las reglas de Firestore o `cloud/`.
+- Verificación local: lint, tipos y build correctos; 202 pruebas aprobadas (7 omitidas); Playwright 78 aprobadas en los cuatro
+  perfiles. `npm run test:firestore` no se ejecutó en local por falta de Java 21; queda a cargo de CI.
+
+Fuera de esta fase: descargar los calendarios de todos los profesores de una vez, registrar reemplazos y liberar a un
+docente en un horario completo (IA4 en [ia.md](ia.md)).
 
 ### Fase 4: modelo académico
 

@@ -34,6 +34,8 @@ const texts = (x: unknown, message: string) => {
   if (x != null && !(Array.isArray(x) && x.every(isStr))) throw new BackupError(message);
 };
 const isPlacement = (x: unknown) => isObj(x) && isStr(x.key) && Number.isInteger(x.day) && isStr(x.periodId) && isIdOrNone(x.roomId);
+const isCalendar = (x: unknown) => isObj(x) && isStr(x.start) && isStr(x.end) && isStr(x.timeZone)
+  && Array.isArray(x.excluded) && x.excluded.every((e) => isObj(e) && isStr(e.from) && isStr(e.to));
 
 /** Revisa la forma de un proyecto y completa lo que falte de versiones anteriores. */
 export function checkProject(x: unknown): Project {
@@ -98,6 +100,8 @@ export function checkProject(x: unknown): Project {
   if (isObj(x.timetable) && x.timetable.seed !== undefined && !Number.isSafeInteger(x.timetable.seed)) delete x.timetable.seed;
   // El informe de una importación anterior es prescindible.
   if (x.importReport != null && !(isObj(x.importReport) && Array.isArray(x.importReport.kept) && Array.isArray(x.importReport.lost))) delete x.importReport;
+  // El período del calendario solo se usa al exportar: si no es válido, se vuelve a pedir.
+  if (x.calendar != null && !isCalendar(x.calendar)) delete x.calendar;
   if (!isStr(x.name)) x.name = 'Horario importado';
   if (!Number.isInteger(x.year)) x.year = new Date().getFullYear();
   if (!isStr(x.updatedAt)) x.updatedAt = new Date().toISOString();

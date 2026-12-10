@@ -3,7 +3,7 @@ import { isStale, useCurrent, useProjects } from '../store/projects';
 import type { ActivityKey, Period, Project } from '../domain/types';
 import { slotKey } from '../domain/types';
 import { exportFet } from '../domain/fetExport';
-import { applyMove, applySwap, checkPlace, companions, continueWith, lessonIndex, lessons, placeTargets, type Lesson, type LessonHit, type PlaceCheck } from '../domain/manual';
+import { applyMove, applySwap, checkPlace, companions, continueWith, lessonIndex, lessons, placeTargets, when, type Lesson, type LessonHit, type PlaceCheck } from '../domain/manual';
 import { findEffectiveGroup } from '../domain/units';
 import { describeUnit } from '../domain/fetResult';
 import type { Route } from '../App';
@@ -11,6 +11,8 @@ import { MenuButton, PageHead, WeekGrid, type CellSpec } from '../ui/common';
 import { useMedia, useTouch } from '../ui/useMedia';
 import { lessonColors } from '../ui/color';
 import { UnmetPreferencesReport } from '../ui/UnmetPreferencesReport';
+import { DestinationList } from '../ui/DestinationList';
+import { CalendarExport } from '../ui/CalendarExport';
 import { downloadText, fileSafe } from '../ui/download';
 import { exportTimetableXlsx } from '../ui/exportXlsx';
 
@@ -54,12 +56,6 @@ function DragHint({ handle }: { handle: RefObject<HintApi | null> }) {
       {hint.swap ? '⇄' : '🚫'} {hint.text}
     </div>
   );
-}
-
-/** Día y horas que ocuparía un bloque de `dur` tramos que empieza en `startIdx`: "jueves de 09:45 a 11:15". */
-function when(p: Project, day: number, startIdx: number, dur: number) {
-  const first = p.school.periods[startIdx], last = p.school.periods[startIdx + dur - 1] ?? first;
-  return `${p.school.days[day]?.toLowerCase() ?? ''} de ${first?.start ?? ''} a ${last?.end ?? ''}`;
 }
 
 type Status = { text: string; kind: 'ok' | 'swap' | 'no' | 'info' } | null;
@@ -107,6 +103,7 @@ interface GridProps {
   targets: Map<string, PlaceCheck>;
   act: RefObject<GridActions | null>;
   days?: number[];
+  label?: string;
 }
 
 /**
@@ -121,7 +118,7 @@ const lessonStyle = (color: string | undefined) => {
   return { '--subject': c.background, background: c.background, color: c.color } as CSSProperties;
 };
 
-const ScheduleGrid = memo(function ScheduleGrid({ p, all, index, m, id, interactive, selected, targets, act, days }: GridProps) {
+const ScheduleGrid = memo(function ScheduleGrid({ p, all, index, m, id, interactive, selected, targets, act, days, label }: GridProps) {
   const subject = (sid: string) => p.subjects.find((s) => s.id === sid);
   const teacher = (tid: string | null) => p.teachers.find((t) => t.id === tid);
   const courseName = (cid: string) => p.courses.find((c) => c.id === cid)?.name ?? '';
@@ -132,6 +129,7 @@ const ScheduleGrid = memo(function ScheduleGrid({ p, all, index, m, id, interact
   const moving = selected ? all.find((l) => l.pl.key === selected[0]) : undefined;
   const onSelected: Partial<CellSpec> = {
     onMouseMove: () => act.current!.status.current?.set({ kind: 'info', text: 'Es el bloque seleccionado: haz clic de nuevo para soltarlo.' }),
+    onFocus: () => act.current!.status.current?.set({ kind: 'info', text: 'Es el bloque seleccionado: elígelo de nuevo para soltarlo.' }),
   };
   // Una clase ocupa una sola celda alta (rowSpan) si en todos sus tramos es la única clase.
   const alone = (l: Lesson) => Array.from({ length: l.dur }, (_, k) => p.school.periods[l.startIdx + k])
@@ -172,8 +170,10 @@ const ScheduleGrid = memo(function ScheduleGrid({ p, all, index, m, id, interact
     },
   } : {};
   return (
-    <div onMouseLeave={interactive && selected ? () => act.current!.status.current?.set(null) : undefined}>
-    <WeekGrid school={p.school} days={days} cell={(d, per): CellSpec => {
+    // Al tocar no se "sale" de la grilla: la barra crece con la explicación, queda bajo el dedo y el navegador avisa una
+    // salida que la borraba.
+    <div onMouseLeave={interactive && selected ? () => { if (!act.current!.touch) act.current!.status.current?.set(null); } : undefined}>
+    <WeekGrid school={p.school} days={days} label={label} interactive={interactive} cell={(d, per): CellSpec => {
       const k = slotKey(d, per.id);
       const target = interactive && selected ? targets.get(k) : undefined;
       // Con clic: qué pasaría, en la barra de selección. Al arrastrar: junto al cursor, que es donde se está mirando.
@@ -228,6 +228,7 @@ const ScheduleGrid = memo(function ScheduleGrid({ p, all, index, m, id, interact
         const x = describe(l);
         return {
           className: `lesson${x.locked ? ' locked' : ''}${x.sel ? ' selected' : ''}${x.sel ? '' : targetClass}`,
+          selected: x.sel,
           rowSpan: l.dur,
           title: x.title,
           onClick: interactive ? () => {
@@ -241,7 +242,7 @@ const ScheduleGrid = memo(function ScheduleGrid({ p, all, index, m, id, interact
             <div style={{ position: 'absolute', inset: 0, padding: '4px 6px', borderRadius: 5, ...lessonStyle(x.s?.color) }}>
               <span className="s">{x.main}</span>
               <span className="w">{x.sub}</span>
-              {x.locked && <span className="lock" aria-label="Fijado">📌</span>}
+              {x.locked && <span className="lock" role="img" aria-label="Fijado">📌</span>}
             </div>
           ),
         };
@@ -266,7 +267,7 @@ const ScheduleGrid = memo(function ScheduleGrid({ p, all, index, m, id, interact
           const x = describe(l);
           return (
             <button key={l.pl.key} type="button" className={`chip-lesson${x.locked ? ' locked' : ''}${x.sel ? ' selected' : ''}`} title={x.title}
-              style={lessonStyle(x.s?.color)} disabled={!interactive}
+              style={lessonStyle(x.s?.color)} disabled={!interactive} aria-pressed={interactive ? x.sel : undefined}
               draggable={interactive || undefined}
               onDragStart={dragProps(l).onDragStart}
               onDragEnd={dragProps(l).onDragEnd}
@@ -277,7 +278,7 @@ const ScheduleGrid = memo(function ScheduleGrid({ p, all, index, m, id, interact
               }}>
               <span className="s">{x.main}{start || together ? '' : ' (cont.)'}</span>
               {(start || together) && <span className="w">{x.sub}</span>}
-              {x.locked && start && <span className="lock" aria-label="Fijado"> 📌</span>}
+              {x.locked && start && <span className="lock" role="img" aria-label="Fijado"> 📌</span>}
             </button>
           );
         }),
@@ -307,6 +308,10 @@ function AdjustView({ go }: { go: (r: Route) => void }) {
   const [printAll, setPrintAll] = useState(false);
   const [selected, setSelected] = useState<ActivityKey[] | null>(null);
   const [message, setMessage] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null);
+  const messageRef = useRef<HTMLDivElement>(null);
+  // La lista de destinos vale para la selección con que se abrió: al cambiarla, se cierra. Así solo se calcula a pedido.
+  const [listFor, setListFor] = useState<ActivityKey[] | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   // Qué pasaría en cada lugar: en la barra de selección (SelectionStatus) y, mientras se arrastra, junto al cursor
   // (DragHint), que es donde se está mirando.
   const hintRef = useRef<HintApi>(null);
@@ -414,15 +419,27 @@ function AdjustView({ go }: { go: (r: Route) => void }) {
   const grid = (id: string, interactive: boolean) => (
     <ScheduleGrid p={p} all={all} index={index} m={mode} id={id} interactive={interactive}
       selected={interactive ? selected : null} targets={interactive ? targets : NO_TARGETS} act={act}
-      days={interactive && narrow ? [day] : undefined} />
+      days={interactive && narrow ? [day] : undefined} label={`Horario de ${owners.find((o) => o.id === id)?.name ?? ''}`} />
   );
 
-  const doPrint = (all: boolean) => { setPrintAll(all); setTimeout(() => window.print(), 50); };
+  // El navegador propone el título de la página como nombre del PDF.
+  const doPrint = (all: boolean) => {
+    const title = document.title;
+    const what = all ? (mode === 'curso' ? 'Cursos' : mode === 'profesor' ? 'Profesores' : 'Salas') : owner?.name;
+    setPrintAll(all);
+    setTimeout(() => {
+      addEventListener('afterprint', () => { document.title = title; }, { once: true });
+      document.title = `Horario ${what ?? ''} - ${p.school.name || p.name} ${p.year}`;
+      window.print();
+    }, 50);
+  };
   const nLocks = Object.keys(p.locks).length;
   const ownerSlots = owner ? index.get(`${mode}:${owner.id}`) : undefined;
   const ownerHours = ownerSlots?.size ?? 0;
   const selLocked = selected ? selected.every(isLocked) : false;
   const selLesson = selected ? all.find((l) => l.pl.key === selected[0]) : undefined;
+  const here = selLesson && slotKey(selLesson.pl.day, selLesson.pl.periodId);
+  const targetCount = [...targets].filter(([k, t]) => t.ok && k !== here).length;
 
   return (
     <>
@@ -430,6 +447,8 @@ function AdjustView({ go }: { go: (r: Route) => void }) {
         <div className="row no-print">
           <button type="button" className="btn" onClick={() => doPrint(false)}>Imprimir</button>
           <MenuButton label="Exportar" items={[
+            { label: 'Guardar como PDF', title: 'En la ventana de impresión, elige "Guardar como PDF" como destino', onClick: () => doPrint(false) },
+            ...(mode === 'sala' ? [] : [{ label: 'Calendario (.ics)', title: 'Para Google Calendar, Outlook o el teléfono', onClick: () => setCalendarOpen(true) }]),
             { label: `Imprimir todos los ${mode === 'curso' ? 'cursos' : mode === 'profesor' ? 'profesores' : 'salas'}`, onClick: () => doPrint(true) },
             { label: 'Excel', onClick: exportXlsx },
             { label: 'CSV', onClick: exportCsv },
@@ -441,7 +460,8 @@ function AdjustView({ go }: { go: (r: Route) => void }) {
           ? <>Toca un bloque para <b>seleccionarlo</b> y luego toca un lugar: la barra de abajo dice qué pasaría. Toca de nuevo
             para <b>moverlo</b> o <b>intercambiarlo</b>.</>
           : <>Haz clic en un bloque para <b>seleccionarlo</b> y pasa el mouse por la grilla: la barra de abajo dice qué pasaría en
-            cada lugar. Haz clic donde quieras <b>moverlo</b> o <b>intercambiarlo</b>, o arrástralo.</>}
+            cada lugar. Haz clic donde quieras <b>moverlo</b> o <b>intercambiarlo</b>, o arrástralo. Con el
+            teclado, recorre la grilla con las flechas y elige con Enter.</>}
         {' '}Lo que mueves queda <b>fijo</b> 📌: al generar de nuevo se mantiene y el resto se reorganiza.
       </PageHead>
 
@@ -454,7 +474,11 @@ function AdjustView({ go }: { go: (r: Route) => void }) {
 
       <div className="no-print"><UnmetPreferencesReport project={p} /></div>
 
-      <section className="card no-print">
+      {calendarOpen && mode !== 'sala' && owner && (
+        <CalendarExport project={p} kind={mode} ownerId={owner.id} ownerName={owner.name} onClose={() => setCalendarOpen(false)} />
+      )}
+
+      <section className="card no-print" aria-label="Horario">
         <div className="row">
           <div className="tabs" role="group" aria-label="Ver por">
             {(['curso', 'profesor', 'sala'] as Mode[]).filter((m) => m !== 'sala' || p.rooms.length > 0).map((m) => (
@@ -473,7 +497,7 @@ function AdjustView({ go }: { go: (r: Route) => void }) {
           <button type="button" className="btn small primary" onClick={() => go('generar')}>Generar de nuevo</button>
         </div>
 
-        {message && <div className={`notice ${message.kind === 'ok' ? 'ok' : 'bad'}`} role="status">{message.text}</div>}
+        {message && <div ref={messageRef} tabIndex={-1} className={`notice ${message.kind === 'ok' ? 'ok' : 'bad'}`} role="status">{message.text}</div>}
         {selected && <DragHint handle={hintRef} />}
         {narrow && owner && (
           <div className="tabs day-tabs" role="group" aria-label="Día">
@@ -483,17 +507,28 @@ function AdjustView({ go }: { go: (r: Route) => void }) {
           </div>
         )}
         {owner ? grid(owner.id, true) : <div className="empty">No hay elementos para mostrar.</div>}
-        {selected && <p className="small muted">Al mover o intercambiar se revisan los choques, recreos, la disponibilidad de profesores y todas las reglas obligatorias de Preferencias. Las reglas preferibles no se revisan.</p>}
+        {selected && <p className="small muted">Al mover o intercambiar se revisan los choques, recreos, la disponibilidad de profesores y todas las reglas obligatorias de Preferencias. Las reglas preferibles no lo impiden: “Ver destinos” dice cuáles se dejarían de cumplir en cada lugar.</p>}
+        {selected && listFor === selected && (
+          <DestinationList key={selected[0]} project={p} keys={selected} all={all} targets={targets} onClose={() => setListFor(null)}
+            onApply={(o) => {
+              tryMove(selected, o.day, p.school.periods.find((x) => x.id === o.periodId)!);
+              // La lista desaparece: el foco pasa al mensaje con el resultado.
+              setTimeout(() => messageRef.current?.focus());
+            }} />
+        )}
         {selected && (
-          <div className="notice selbar">
+          <div className={`notice selbar${listFor === selected ? ' with-list' : ''}`}>
             <span>
               {selLesson && <><b>{describeUnit(p, selLesson.unit)}</b>, el {when(p, selLesson.pl.day, selLesson.startIdx, selLesson.dur)}</>}
               {selected.length > 1 && <> y {selected.length - 1} clase{selected.length > 2 ? 's' : ''} en paralelo, que se mueven juntas</>}.
-              <SelectionStatus handle={statusRef} idle={[...targets.values()].some((t) => t.ok)
+              <SelectionStatus handle={statusRef} idle={targetCount > 0
                 ? `Verde: se puede mover ahí. ⇄: se puede intercambiar. Atenuado: no se puede. ${touch ? 'Toca un lugar' : 'Pasa el mouse'} para ver el detalle.`
                 : 'No hay otro lugar donde quepa sin choques. Puedes dejarlo fijo y generar de nuevo para que el resto se reorganice.'} />
             </span>
             <span className="row">
+              {listFor !== selected && targetCount > 0 && (
+                <button type="button" className="btn small" aria-label={`Ver destinos (${targetCount})`} onClick={() => setListFor(selected)}>{narrow ? 'Destinos' : 'Ver destinos'} ({targetCount})</button>
+              )}
               <button type="button" className="btn small" onClick={() => toggleLock(selected)}>{selLocked ? 'Liberar' : 'Dejar fijo aquí 📌'}</button>
               <button type="button" className="btn small ghost" onClick={() => setSelected(null)}>Cancelar</button>
             </span>
@@ -505,6 +540,7 @@ function AdjustView({ go }: { go: (r: Route) => void }) {
         {(printAll ? owners : owner ? [owner] : []).map((o) => (
           <section key={o.id} className="print-page">
             <h2>{o.name} — {p.school.name || p.name} {p.year}</h2>
+            <p>Horario generado el {new Date(p.timetable!.generatedAt).toLocaleDateString('es-CL')}{isStale(p) && '. Los datos del colegio cambiaron después: puede no estar al día'}.</p>
             {grid(o.id, false)}
           </section>
         ))}

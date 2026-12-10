@@ -45,6 +45,12 @@ a { color: var(--accent); }
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* Recibe el foco al cambiar de pantalla, pero no es un control: no se marca. */
+main:focus { outline: none; }
+/* Primer elemento al usar Tab; fuera de la vista hasta que recibe el foco. */
+.btn.skip-link { position: fixed; top: 8px; left: 8px; z-index: 60; }
+.btn.skip-link:not(:focus) { clip-path: inset(50%); pointer-events: none; }
+
 /* ---------- Layout ---------- */
 .app { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100%;
   background: linear-gradient(90deg, var(--surface) 0 249px, var(--line) 249px 250px, var(--bg) 250px); }
@@ -161,6 +167,11 @@ table.data.teacher-list tr[aria-selected='true'] td .btn { font-weight: 700; }
 .btn.big { padding: 12px 22px; font-size: 1.05rem; }
 details.advanced summary { cursor: pointer; color: var(--muted); }
 details.advanced[open] summary { margin-bottom: 8px; }
+table.data.free-list tbody th { text-transform: none; letter-spacing: 0; font-size: .95rem; color: var(--ink); padding: 8px; border-bottom: 1px solid var(--line); }
+table.data.free-list td { vertical-align: top; padding-block: 8px; }
+table.data.free-list tbody th { vertical-align: top; }
+table.data.free-list tbody tr:last-child th { border-bottom: 0; }
+.cell-label { display: none; }
 table.data.versions td:first-child { white-space: nowrap; }
 .first-steps ol { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
 .first-steps li.done { color: var(--muted); }
@@ -252,16 +263,26 @@ pre.log { margin: 0; max-height: 220px; overflow: auto; padding: 10px; backgroun
   table.data:not(.teacher-list) td { display: block; border: 0; padding: 0; flex: 1 1 140px; min-width: 0; }
   table.data:not(.teacher-list) td:has(> .icon-btn), table.data:not(.teacher-list) td:has(> .badge), table.data:not(.teacher-list) td:has(> .dot) { flex: 0 0 auto; }
   table.data td .input:not(:hover):not(:focus):not([aria-invalid]) { border-color: var(--line-strong); border-radius: 6px; background: var(--surface); }
+  /* Sin encabezados de columna, cada dato lleva su nombre. */
+  .cell-label { display: inline; color: var(--muted); }
+  table.data.free-list tbody th { border: 0; padding: 0; flex: 1 0 100%; }
+  table.data.free-list td { flex: 1 0 auto; max-width: 100%; }
+  table.data.free-list td:nth-child(2), table.data.free-list td:last-child { flex: 1 0 100%; }
   .week:not(.single) .day-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .week:not(.single) .day-short { display: inline; }
+  .notice.selbar { padding: 8px 10px; }
+  .notice.selbar .row { gap: 6px; }
+  .notice.selbar .btn { padding-inline: 8px; }
 }
 
 /* ---------- Impresión: solo las grillas ---------- */
 .print-only { display: none; }
 @media print {
+  /* En papel, siempre los colores claros: en modo oscuro, los días y las horas salían casi blancos. */
+  :root { --bg: #fff; --surface: #fff; --surface-2: #fff; --ink: #000; --muted: #444; --line: #999; --line-strong: #777; --break: #eee; color-scheme: light; }
   body { background: #fff; color: #000; font-size: 11px; }
   .side, .no-print { display: none !important; }
-  .app { display: block; }
+  .app { display: block; background: none; }
   .main { padding: 0; }
   .card { border: 0; padding: 0; }
   .print-only { display: block; }
@@ -287,9 +308,28 @@ pre.log { margin: 0; max-height: 220px; overflow: auto; padding: 10px; backgroun
 .selbar .sel-status.no { color: var(--bad); }
 /* Barra de selección: fija abajo mientras se ve la grilla, para que su texto no la desplace. */
 .notice.selbar { position: sticky; bottom: 8px; z-index: 5; box-shadow: 0 6px 20px rgb(0 0 0 / .18); background: var(--surface); }
+/* Con la lista de destinos abierta no flota: taparía el botón que tiene el foco. */
+.notice.selbar.with-list { position: static; box-shadow: none; }
 .notice.selbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 10px; }
 .week td[draggable="true"], .chip-lesson[draggable="true"] { cursor: grab; }
 .input.strong { font-weight: 700; flex: 1 1 220px; }
+
+/* Foco del teclado en la grilla: sobre el color de la clase y por encima de las celdas vecinas, también si está
+   seleccionada. */
+.week td:focus-visible, .week td.lesson.selected:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; z-index: 2; overflow: visible; }
+.chip-lesson:focus-visible, .chip-lesson.selected:focus-visible { outline: 3px solid var(--accent); outline-offset: -1px; }
+[role='group'][tabindex='-1']:focus, .notice[tabindex='-1']:focus, h3[tabindex='-1']:focus { outline: none; }
+
+/* Destinos de un bloque y exportación a calendario */
+.destinations { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.destinations ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.destinations li { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: space-between; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
+.destinations li > div { display: grid; gap: 2px; flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
+.destinations .bad { color: var(--bad); }
+.destinations .ok { color: var(--ok); }
+.chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chips li { display: inline-flex; align-items: center; gap: 4px; padding-left: 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); font-size: .85rem; }
 
 /* Avisos globales y pie */
 .health { display: grid; gap: 8px; }
