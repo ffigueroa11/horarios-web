@@ -2,6 +2,7 @@
 import type { Project, Teacher } from './types';
 import { slotKey } from './types';
 import { courseStudentSets, findEffectiveGroup, units, type Unit } from './units';
+import { courseLimits, hasOwnLimit, teacherLimits } from './limits';
 import { lockProblems } from './manual';
 import { describeActivity } from './fetResult';
 
@@ -117,10 +118,10 @@ export function validate(p: Project): Issue[] {
     const load = courseLoad(p, c.id, allUnits);
     if (load === 0) warn('carga', `${c.name} no tiene asignaturas en la carga académica.`);
     else if (load > weekSlots) err('carga', `${c.name} tiene ${load} horas, pero la semana solo tiene ${weekSlots} bloques de clase.`);
-    const maxDaily = p.rules.courseMaxHoursDaily;
+    const maxDaily = courseLimits(p, c).hoursDaily;
     if (maxDaily != null) {
       const cap = slots.reduce((s, d) => s + Math.min(d.length, maxDaily), 0);
-      if (load > cap) err('reglas', `${c.name} tiene ${load} horas, pero con un máximo de ${maxDaily} horas diarias caben ${cap} a la semana.`);
+      if (load > cap) err(hasOwnLimit(c, 'hoursDaily') ? 'cursos' : 'reglas', `${c.name} tiene ${load} horas, pero con un máximo de ${maxDaily} horas diarias caben ${cap} a la semana.`);
     }
   }
 
@@ -184,7 +185,7 @@ export function validate(p: Project): Issue[] {
     const load = teacherLoad(p, t.id, allUnits);
     if (load === 0) continue;
     const perDayAll = teacherSlotsPerDay(p, t);
-    const maxDaily = p.rules.teacherMaxHoursDaily;
+    const maxDaily = teacherLimits(p, t).hoursDaily;
     const perDayCap = perDayAll.map((n) => (maxDaily != null ? Math.min(n, maxDaily) : n));
     const avail = perDayCap.reduce((a, b) => a + b, 0);
     if (load > avail)
@@ -214,11 +215,21 @@ export function validate(p: Project): Issue[] {
     if (win.periodIds.length === 0) err('reglas', `La regla de horario para ${s.name} no permite ningún bloque.`);
   }
 
-  for (const [rule, label] of [[p.rules.teacherMaxHoursDaily, 'profesores'], [p.rules.courseMaxHoursDaily, 'cursos']] as const) {
-    if (rule == null) continue;
-    const big = Math.max(0, ...allUnits.flatMap((u) => u.blocks));
-    if (big > rule) err('reglas', `Hay clases de ${big} horas seguidas, pero el máximo diario de los ${label} es ${rule}.`);
-  }
+  // Un bloque más largo que el máximo diario: un error por cada límite propio, y uno solo para quienes siguen el general.
+  const longest = (applies: (u: Unit) => boolean) => Math.max(0, ...allUnits.filter(applies).flatMap((u) => u.blocks));
+  const checkDaily = (step: Step, label: string, general: number | null, owners: { name: string; own: boolean; max: number | null; applies: (u: Unit) => boolean }[]) => {
+    for (const o of owners) {
+      const big = o.own && o.max != null ? longest(o.applies) : 0;
+      if (big > (o.max ?? Infinity)) err(step, `${o.name} tiene clases de ${big} horas seguidas, pero su máximo diario es ${o.max}.`);
+    }
+    const rest = owners.filter((o) => !o.own);
+    const big = general != null ? longest((u) => rest.some((o) => o.applies(u))) : 0;
+    if (big > (general ?? Infinity)) err('reglas', `Hay clases de ${big} horas seguidas, pero el máximo diario de los ${label} es ${general}.`);
+  };
+  checkDaily('profesores', 'profesores', p.rules.teacherMaxHoursDaily, p.teachers.map((t) => ({
+    name: t.name, own: hasOwnLimit(t, 'hoursDaily'), max: teacherLimits(p, t).hoursDaily, applies: (u) => u.teacherId === t.id })));
+  checkDaily('cursos', 'cursos', p.rules.courseMaxHoursDaily, p.courses.map((c) => ({
+    name: c.name, own: hasOwnLimit(c, 'hoursDaily'), max: courseLimits(p, c).hoursDaily, applies: (u) => u.audience.some((a) => a.courseId === c.id) })));
   if (p.rules.teacherMeetingSlots.length > 0 && p.teachers.length > 0 && p.rules.teacherMeetingSlots.length >= weekSlots)
     err('reglas', 'El consejo de profesores ocupa todos los bloques de la semana.');
 
@@ -226,12 +237,13 @@ export function validate(p: Project): Issue[] {
   for (const lp of lockProblems(p, (k) => describeActivity(p, k)))
     out.push({ level: 'error', step: 'horario', message: `El bloque fijado ${lp.description} ya no es posible: ${lp.reason}`, locks: [lp.key] });
 
-  if (p.rules.coursesNoGaps && p.rules.coursesStartFirstBlock)
-    for (const c of p.courses) {
-      const load = courseLoad(p, c.id, allUnits);
-      if (load > 0 && load < p.school.days.length)
-        warn('reglas', `${c.name} tiene menos horas (${load}) que días; con "empezar en el primer bloque" algunos días quedarán sin clases.`);
-    }
+  for (const c of p.courses) {
+    const own = courseLimits(p, c);
+    if (!own.noGaps || !own.startFirstBlock) continue;
+    const load = courseLoad(p, c.id, allUnits);
+    if (load > 0 && load < p.school.days.length)
+      warn('reglas', `${c.name} tiene menos horas (${load}) que días; con "empezar en el primer bloque" algunos días quedarán sin clases.`);
+  }
   return out;
 }
 

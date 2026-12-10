@@ -6,11 +6,12 @@
 //  - Las variantes se arman sobre una copia (structuredClone) y nunca se guardan.
 //  - Un cambio se aplica al proyecto real solo cuando el usuario lo confirma (applyChange dentro de update()).
 //  - "sin resolver" (se agotó el tiempo) nunca se presenta como "no basta" (el motor concluyó que no hay horario).
-import type { ActivityKey, Id, Project } from './types';
+import type { ActivityKey, Id, Project, TeacherLimits } from './types';
 import { migrateProject } from './types';
 import { exportFet, type FetExport } from './fetExport';
 import { parseResult, type FetOutcome } from './fetResult';
 import type { Diagnosis } from './diagnose';
+import { hasOwnLimit, setOwnLimit } from './limits';
 
 /** Un cambio de una sola regla o dato. Es un dato cerrado: se puede describir, comparar y aplicar sin funciones. */
 export type Change =
@@ -24,6 +25,10 @@ export type Change =
   | { kind: 'teacher-gaps-week'; value: number | null }
   | { kind: 'courses-no-gaps-off' }
   | { kind: 'courses-start-first-off' }
+  // Límites propios: solo cambian a ese profesor o curso.
+  | { kind: 'teacher-own-limit'; teacherId: Id; limit: keyof TeacherLimits; value: number | null }
+  | { kind: 'course-own-hours-daily'; courseId: Id; value: number | null }
+  | { kind: 'course-own-rule-off'; courseId: Id; rule: 'noGaps' | 'startFirstBlock' }
   | { kind: 'meeting-off' }
   | { kind: 'release-locks'; keys: ActivityKey[]; scope: string };
 
@@ -34,10 +39,15 @@ export function changeId(c: Change): string {
     case 'teacher-available': return `${c.kind}:${c.teacherId}`;
     case 'teacher-max-hours-daily': case 'course-max-hours-daily': case 'teacher-gaps-day': case 'teacher-gaps-week':
       return `${c.kind}:${c.value ?? '-'}`;
+    case 'teacher-own-limit': return `${c.kind}:${c.teacherId}:${c.limit}:${c.value ?? '-'}`;
+    case 'course-own-hours-daily': return `${c.kind}:${c.courseId}:${c.value ?? '-'}`;
+    case 'course-own-rule-off': return `${c.kind}:${c.courseId}:${c.rule}`;
     case 'release-locks': return `${c.kind}:${[...c.keys].sort().join(',')}`;
     default: return c.kind;
   }
 }
+
+const raises = (from: number | null | undefined, to: number | null) => from != null && (to == null || to > from);
 
 /** ¿El cambio sigue teniendo sentido con estos datos (existe lo que toca y de verdad cambia algo)? */
 export function isApplicable(p: Project, c: Change): boolean {
@@ -54,6 +64,9 @@ export function isApplicable(p: Project, c: Change): boolean {
     case 'teacher-gaps-week': return r.teacherMaxGapsPerWeek != null && (c.value == null || c.value > r.teacherMaxGapsPerWeek);
     case 'courses-no-gaps-off': return r.coursesNoGaps;
     case 'courses-start-first-off': return r.coursesStartFirstBlock;
+    case 'teacher-own-limit': return raises(teacher?.limits?.[c.limit], c.value);
+    case 'course-own-hours-daily': return raises(p.courses.find((x) => x.id === c.courseId)?.limits?.hoursDaily, c.value);
+    case 'course-own-rule-off': return p.courses.find((x) => x.id === c.courseId)?.limits?.[c.rule] === true;
     case 'meeting-off': return r.teacherMeetingSlots.length > 0;
     case 'release-locks': return c.keys.some((k) => k in p.locks);
   }
@@ -74,6 +87,9 @@ export function applyChange(d: Project, c: Change): void {
     case 'teacher-gaps-week': r.teacherMaxGapsPerWeek = c.value; break;
     case 'courses-no-gaps-off': r.coursesNoGaps = false; break;
     case 'courses-start-first-off': r.coursesStartFirstBlock = false; break;
+    case 'teacher-own-limit': if (teacher) setOwnLimit(teacher, c.limit, c.value); break;
+    case 'course-own-hours-daily': for (const x of d.courses) if (x.id === c.courseId) setOwnLimit(x, 'hoursDaily', c.value); break;
+    case 'course-own-rule-off': for (const x of d.courses) if (x.id === c.courseId) setOwnLimit(x, c.rule, false); break;
     case 'meeting-off': r.teacherMeetingSlots = []; break;
     case 'release-locks': for (const k of c.keys) delete d.locks[k]; break;
   }
@@ -87,6 +103,11 @@ export function describeChange(p: Project, c: Change): { title: string; effect: 
   const teacher = 'teacherId' in c ? p.teachers.find((t) => t.id === c.teacherId) : undefined;
   const tn = teacher?.name ?? 'el profesor';
   const limit = (v: number | null, unit: string) => (v == null ? 'sin límite' : `${v} ${unit}`);
+  const course = 'courseId' in c ? p.courses.find((x) => x.id === c.courseId) : undefined;
+  const cn = course?.name ?? 'el curso';
+  // Un límite general no toca a quien tiene uno propio.
+  const all = (list: Parameters<typeof hasOwnLimit>[0][], key: Parameters<typeof hasOwnLimit>[1], who: string) =>
+    (list.some((x) => hasOwnLimit(x, key)) ? `${who} que no tienen un límite propio` : who);
   switch (c.kind) {
     case 'spread-preferible':
       return { title: 'Dejar como preferible "repartir cada asignatura en días distintos"', effect: 'Algunas asignaturas podrían quedar dos veces el mismo día.' };
@@ -100,9 +121,9 @@ export function describeChange(p: Project, c: Change): { title: string; effect: 
     case 'teacher-available':
       return { title: `Suponer que ${tn} está disponible en todos los bloques`, effect: `Se borran sus ${teacher?.unavailable.length ?? 0} bloques no disponibles. Sirve para saber si su disponibilidad es la causa; confírmalo con ${tn} antes de aplicarlo.` };
     case 'teacher-max-hours-daily':
-      return { title: `Subir el máximo de horas diarias de los profesores a ${limit(c.value, 'horas')}`, effect: `Hoy es ${p.rules.teacherMaxHoursDaily ?? 'sin límite'}. Afecta a todos los profesores.` };
+      return { title: `Subir el máximo de horas diarias de los profesores a ${limit(c.value, 'horas')}`, effect: `Hoy es ${p.rules.teacherMaxHoursDaily ?? 'sin límite'}. Afecta a ${all(p.teachers, 'hoursDaily', 'todos los profesores')}.` };
     case 'course-max-hours-daily':
-      return { title: `Subir el máximo de horas diarias de los cursos a ${limit(c.value, 'horas')}`, effect: `Hoy es ${p.rules.courseMaxHoursDaily ?? 'sin límite'}. Afecta a todos los cursos.` };
+      return { title: `Subir el máximo de horas diarias de los cursos a ${limit(c.value, 'horas')}`, effect: `Hoy es ${p.rules.courseMaxHoursDaily ?? 'sin límite'}. Afecta a ${all(p.courses, 'hoursDaily', 'todos los cursos')}.` };
     case 'teacher-gaps-day':
       return { title: `Subir el máximo de ventanas por día a ${limit(c.value, '')}`.trim(), effect: `Hoy es ${p.rules.teacherMaxGapsPerDay}. Algunos profesores podrían tener más horas libres entre clases.` };
     case 'teacher-gaps-week':
@@ -111,6 +132,16 @@ export function describeChange(p: Project, c: Change): { title: string; effect: 
       return { title: 'Permitir horas libres entre clases de los cursos', effect: 'Algunos cursos podrían tener un bloque libre en medio del día.' };
     case 'courses-start-first-off':
       return { title: 'No exigir que los cursos empiecen en el primer bloque', effect: 'Algunos cursos podrían entrar más tarde algún día.' };
+    case 'teacher-own-limit': {
+      const what = { gapsPerDay: 'ventanas por día', gapsPerWeek: 'ventanas por semana', hoursDaily: 'horas diarias' }[c.limit];
+      return { title: `Subir el máximo de ${what} de ${tn} a ${limit(c.value, '')}`.trim(), effect: `Su límite propio es ${teacher?.limits?.[c.limit] ?? 'sin límite'}. Los demás profesores no cambian. Hay que confirmarlo con ${tn}.` };
+    }
+    case 'course-own-hours-daily':
+      return { title: `Subir el máximo de horas diarias de ${cn} a ${limit(c.value, 'horas')}`, effect: `Su límite propio es ${course?.limits?.hoursDaily ?? 'sin límite'}. Los demás cursos no cambian.` };
+    case 'course-own-rule-off':
+      return c.rule === 'noGaps'
+        ? { title: `Permitir horas libres entre clases en ${cn}`, effect: `${cn} podría tener un bloque libre en medio del día. Los demás cursos no cambian.` }
+        : { title: `No exigir que ${cn} empiece en el primer bloque`, effect: `${cn} podría entrar más tarde algún día. Los demás cursos no cambian.` };
     case 'meeting-off':
       return { title: 'Quitar los bloques reservados para el consejo de profesores', effect: 'El consejo tendría que ir en otro momento.' };
     case 'release-locks':

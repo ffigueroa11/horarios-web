@@ -4,6 +4,7 @@ import { newId, slotKey } from '../domain/types';
 import { hours, openSlots, teacherLoad, teacherSlotsPerDay } from '../domain/validate';
 import { units } from '../domain/units';
 import { ConfirmButton, NullableNumber, PageHead, TextInput, WeekGrid } from '../ui/common';
+import { TeacherOwnLimits } from '../ui/OwnLimits';
 
 export function ProfesoresPage() {
   const p = useCurrent()!;
@@ -78,6 +79,9 @@ export function ProfesoresPage() {
                   setSelId(null);
                 }} />
               </div>
+
+              <h3>Ventanas y horas diarias</h3>
+              <TeacherOwnLimits key={t.id} p={p} teacher={t} />
 
               <h3>Disponibilidad</h3>
               <p className="small muted">Haz clic en los bloques en que <b>no</b> puede hacer clases. Clic en el nombre del día para marcar o desmarcar el día completo.</p>

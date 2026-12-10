@@ -5,6 +5,7 @@
 // Las reglas "preferibles" no se revisan.
 import type { ActivityKey, Placement, Project } from './types';
 import { activityKey, parseActivityKey, slotKey } from './types';
+import { courseLimits, teacherLimits } from './limits';
 import { courseStudentSets, effectiveDivisions, parallelRows, unitById, unitIdOf, units, type Unit } from './units';
 
 export interface Lesson {
@@ -246,29 +247,28 @@ function checkMoveIn(p: Project, keys: ActivityKey[], day: number, periodId: str
       const days = new Set([...his.map((o) => o.pl.day), day]);
       if (t.maxDays != null && days.size > t.maxDays)
         return { ok: false, reason: `${t.name} puede venir como máximo ${t.maxDays} días y ese día no tiene clases.` };
-      const max = p.rules.teacherMaxHoursDaily;
+      const max = teacherLimits(p, t).hoursDaily;
       const hoursThatDay = his.filter((o) => o.pl.day === day).reduce((n, o) => n + o.dur, 0) + m.dur;
       if (max != null && hoursThatDay > max) return { ok: false, reason: `${t.name} quedaría con ${hoursThatDay} horas ese día (máximo ${max}).` };
     }
-    const maxCourse = p.rules.courseMaxHoursDaily;
     // Se cuentan los tramos ocupados de cada combinación de alumnos: las opciones simultáneas de un electivo
     // o los grupos en paralelo ocupan las mismas horas, no se suman.
-    if (maxCourse != null)
-      for (const a of m.unit.audience) {
-        const course = p.courses.find((c) => c.id === a.courseId);
-        if (!course) continue;
-        for (const combo of courseStudentSets(p, course)) {
-          const ids = new Set(combo.map((g) => g.id));
-          if (a.groupId && !ids.has(a.groupId)) continue;
-          const busy = new Set<number>();
-          for (let k = 0; k < m.dur; k++) busy.add(start + k);
-          for (const o of othersThatDay) {
-            if (!o.unit.audience.some((x) => x.courseId === a.courseId && (!x.groupId || ids.has(x.groupId)))) continue;
-            for (let k = 0; k < o.dur; k++) busy.add(o.startIdx + k);
-          }
-          if (busy.size > maxCourse) return { ok: false, reason: `Los alumnos quedarían con más de ${maxCourse} horas ese día.` };
+    for (const a of m.unit.audience) {
+      const course = p.courses.find((c) => c.id === a.courseId);
+      const maxCourse = courseLimits(p, course).hoursDaily;
+      if (!course || maxCourse == null) continue;
+      for (const combo of courseStudentSets(p, course)) {
+        const ids = new Set(combo.map((g) => g.id));
+        if (a.groupId && !ids.has(a.groupId)) continue;
+        const busy = new Set<number>();
+        for (let k = 0; k < m.dur; k++) busy.add(start + k);
+        for (const o of othersThatDay) {
+          if (!o.unit.audience.some((x) => x.courseId === a.courseId && (!x.groupId || ids.has(x.groupId)))) continue;
+          for (let k = 0; k < o.dur; k++) busy.add(o.startIdx + k);
         }
+        if (busy.size > maxCourse) return { ok: false, reason: `Los alumnos quedarían con más de ${maxCourse} horas ese día.` };
       }
+    }
   }
   if (!opts.skipRules) {
     const rule = ruleProblemIn(p, v, movedView(p, v, keys, day, periodId), moving.map((m) => m.unit));
@@ -322,11 +322,10 @@ function ruleProblemIn(p: Project, before: View, after: View, moved: Unit[]): st
     }
 
   // Alumnos: cada combinación de grupos de los cursos involucrados.
-  const courseIds = rules.coursesNoGaps || rules.coursesStartFirstBlock
-    ? [...new Set(moved.flatMap((u) => u.audience.map((a) => a.courseId)))] : [];
-  for (const cid of courseIds) {
+  for (const cid of new Set(moved.flatMap((u) => u.audience.map((a) => a.courseId)))) {
     const c = p.courses.find((x) => x.id === cid);
-    if (!c) continue;
+    const { noGaps, startFirstBlock } = courseLimits(p, c);
+    if (!c || (!noGaps && !startFirstBlock)) continue;
     for (const combo of courseStudentSets(p, c)) {
       const ids = new Set(combo.map((g) => g.id));
       const applies = (l: Lesson) => l.unit.audience.some((a) => a.courseId === cid && (!a.groupId || ids.has(a.groupId)));
@@ -334,31 +333,28 @@ function ruleProblemIn(p: Project, before: View, after: View, moved: Unit[]): st
       for (const d of changed) {
         const slots = open(d);
         const b0 = busy(before, d, applies), b1 = busy(after, d, applies);
-        if (rules.coursesNoGaps && gaps(slots, b1) > gaps(slots, b0))
+        if (noGaps && gaps(slots, b1) > gaps(slots, b0))
           return `${who} quedaría con una hora libre entre clases el ${dayName(d)}, y la regla "sin horas libres entre clases" está activa.`;
         const late = (b: Set<number>) => b.size > 0 && slots.length > 0 && !b.has(slots[0]);
-        if (rules.coursesStartFirstBlock && late(b1) && !late(b0))
+        if (startFirstBlock && late(b1) && !late(b0))
           return `${who} empezaría el ${dayName(d)} después del primer bloque, y la regla "todos los días empiezan en el primer bloque" está activa.`;
       }
     }
   }
 
   // Ventanas de profesores (los bloques no disponibles y el consejo no cuentan como ventana).
-  const teacherIds = rules.teacherMaxGapsPerDay != null || rules.teacherMaxGapsPerWeek != null
-    ? [...new Set(moved.map((u) => u.teacherId).filter((x): x is string => !!x))] : [];
-  for (const tid of teacherIds) {
+  for (const tid of new Set(moved.map((u) => u.teacherId).filter((x): x is string => !!x))) {
     const t = p.teachers.find((x) => x.id === tid);
-    if (!t) continue;
+    const { gapsPerDay: maxDay, gapsPerWeek: maxWeek } = teacherLimits(p, t);
+    if (!t || (maxDay == null && maxWeek == null)) continue;
     const blocked = new Set([...t.unavailable, ...rules.teacherMeetingSlots]);
     const applies = (l: Lesson) => l.unit.teacherId === tid;
     const perDay = (v: View) => days.map((d) => gaps(open(d).filter((i) => !blocked.has(slotKey(d, school.periods[i].id))), busy(v, d, applies)));
     const g0 = perDay(before), g1 = perDay(after);
-    const maxDay = rules.teacherMaxGapsPerDay;
     if (maxDay != null) {
       const d = days.find((x) => g1[x] > maxDay && g1[x] > g0[x]);
       if (d != null) return `${t.name} quedaría con ${g1[d]} ventanas el ${dayName(d)} (máximo ${maxDay}).`;
     }
-    const maxWeek = rules.teacherMaxGapsPerWeek;
     const sum = (g: number[]) => g.reduce((a, b) => a + b, 0);
     if (maxWeek != null && sum(g1) > maxWeek && sum(g1) > sum(g0))
       return `${t.name} quedaría con ${sum(g1)} ventanas en la semana (máximo ${maxWeek}).`;

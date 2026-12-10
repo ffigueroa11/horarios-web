@@ -4,6 +4,7 @@ import type { Course, Division, Project } from '../domain/types';
 import { newId } from '../domain/types';
 import { courseLoad, openSlots } from '../domain/validate';
 import { ConfirmButton, PageHead, TextInput } from '../ui/common';
+import { CourseOwnLimits } from '../ui/OwnLimits';
 import { rowsLabel } from '../ui/rowsLabel';
 
 const LEVELS = [
@@ -92,12 +93,15 @@ function DivisionsEditor({ course }: { course: Course }) {
   );
 }
 
+const rulesLabel = (c: Course) => { const n = Object.keys(c.limits ?? {}).length; return n ? `Reglas propias (${n})` : 'Reglas generales'; };
+
 export function CursosPage() {
   const p = useCurrent()!;
   const update = useProjects((s) => s.update);
   const [level, setLevel] = useState('1° Medio');
   const [letters, setLetters] = useState('A, B');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null); // `${sección}:${id del curso}`
+  const toggle = (key: string) => setOpen(open === key ? null : key);
   const weekSlots = openSlots(p).reduce((s, d) => s + d.length, 0);
 
   const addMany = () => update((d) => {
@@ -135,7 +139,7 @@ export function CursosPage() {
         ) : (
           <div className="table-wrap">
             <table className="data">
-              <thead><tr><th>Curso</th><th>Nivel</th><th>Horas por alumno</th><th>Divisiones</th><th /></tr></thead>
+              <thead><tr><th>Curso</th><th>Nivel</th><th>Horas por alumno</th><th>Divisiones</th><th>Reglas</th><th /></tr></thead>
               <tbody>
                 {p.courses.map((c) => {
                   const load = courseLoad(p, c.id);
@@ -146,16 +150,21 @@ export function CursosPage() {
                         <td><TextInput value={c.level} ariaLabel="Nivel" onChange={(v) => update((d) => { d.courses.find((x) => x.id === c.id)!.level = v; })} /></td>
                         <td><span className={`badge ${load > weekSlots ? 'bad' : load === 0 ? '' : 'ok'}`}>{load} de {weekSlots}</span></td>
                         <td>
-                          <button type="button" className="btn small ghost" aria-expanded={open === c.id} onClick={() => setOpen(open === c.id ? null : c.id)}>
+                          <button type="button" className="btn small ghost" aria-expanded={open === `div:${c.id}`} onClick={() => toggle(`div:${c.id}`)}>
                             {c.divisions.length ? c.divisions.map((d) => `${d.name} (${d.groups.length})`).join(', ') : 'Sin divisiones'} ▾
+                          </button>
+                        </td>
+                        <td>
+                          <button type="button" className="btn small ghost" aria-label={`${rulesLabel(c)} de ${c.name}`}
+                            aria-expanded={open === `reglas:${c.id}`} onClick={() => toggle(`reglas:${c.id}`)}>
+                            {rulesLabel(c)} ▾
                           </button>
                         </td>
                         <td><ConfirmButton label="✕" className="icon-btn" ariaLabel={`Eliminar ${c.name}`} onConfirm={() => removeCourse(c.id)}
                           confirmLabel={rowsLabel(p.assignments.filter((a) => a.courseId === c.id).length)} /></td>
                       </tr>
-                      {open === c.id && (
-                        <tr><td colSpan={5}><DivisionsEditor course={c} /></td></tr>
-                      )}
+                      {open === `div:${c.id}` && <tr><td colSpan={6}><DivisionsEditor course={c} /></td></tr>}
+                      {open === `reglas:${c.id}` && <tr><td colSpan={6}><CourseOwnLimits p={p} course={c} /></td></tr>}
                     </Fragment>
                   );
                 })}

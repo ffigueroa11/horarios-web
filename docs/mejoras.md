@@ -286,7 +286,7 @@ Estas funciones cubren lo que hoy el [importador de FET](../src/domain/fetImport
 | Id | Función | Por qué | Base técnica | Esfuerzo |
 |---|---|---|---|---|
 | F7 | **Varios profesores por clase** | Codocencia y apoyo, por ejemplo del Programa de Integración Escolar (PIE) | FET lo permite. Cambia `teacherId` por `teacherIds`; toca todo el dominio y requiere migración v4 | L |
-| F8 | **Reglas por profesor y por curso** | Hoy las ventanas y las horas diarias son iguales para todos | FET tiene variantes individuales (`ConstraintTeacherMaxGapsPerWeek`, etc.) | M |
+| F8 | **Reglas por profesor y por curso** (aplicada: [límites propios](arquitectura.md#límites-propios-de-un-profesor-o-curso)) | Antes, las ventanas y las horas diarias eran iguales para todos | FET tiene variantes individuales (`ConstraintTeacherMaxGapsPerWeek`, etc.) | M |
 | F9 | **Actividades sin curso** | Reuniones de departamento y horas no lectivas | FET admite actividades sin alumnos | M |
 | F10 | **Salas más completas** | Hoy solo hay salas especiales, sin disponibilidad ni alternativas | FET tiene `ConstraintRoomNotAvailableTimes`, sala por curso y salas preferidas | M–L |
 | F11 | **Bloques seguidos o al final del día** | Restricciones habituales que se pierden al importar | `ConstraintTwoActivitiesConsecutive`, `ConstraintActivitiesEndStudentsDay` | M |

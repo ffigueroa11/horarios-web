@@ -34,6 +34,8 @@ const texts = (x: unknown, message: string) => {
   if (x != null && !(Array.isArray(x) && x.every(isStr))) throw new BackupError(message);
 };
 const isPlacement = (x: unknown) => isObj(x) && isStr(x.key) && Number.isInteger(x.day) && isStr(x.periodId) && isIdOrNone(x.roomId);
+const isLimit = (x: unknown, min = 0) => x == null || (Number.isInteger(x) && (x as number) >= min);
+const isBoolOrNone = (x: unknown) => x === undefined || typeof x === 'boolean';
 const isCalendar = (x: unknown) => isObj(x) && isStr(x.start) && isStr(x.end) && isStr(x.timeZone)
   && Array.isArray(x.excluded) && x.excluded.every((e) => isObj(e) && isStr(e.from) && isStr(e.to));
 
@@ -53,6 +55,9 @@ export function checkProject(x: unknown): Project {
   for (const c of withIds(x.courses, 'cursos')) {
     if (!isStr(c.name)) throw new BackupError('un curso no tiene nombre');
     if (!isStr(c.level)) c.level = c.name;
+    if (c.limits == null) delete c.limits;
+    else if (!isObj(c.limits) || !isBoolOrNone(c.limits.noGaps) || !isBoolOrNone(c.limits.startFirstBlock) || !isLimit(c.limits.hoursDaily, 1))
+      throw new BackupError('las reglas propias de un curso no son válidas');
     for (const d of withIds(c.divisions ?? [], 'divisiones de un curso')) {
       if (!isStr(d.name)) throw new BackupError('una división no tiene nombre');
       for (const g of withIds(d.groups, 'grupos de una división')) if (!isStr(g.name)) throw new BackupError('un grupo no tiene nombre');
@@ -68,6 +73,9 @@ export function checkProject(x: unknown): Project {
     if (!isStr(t.name)) throw new BackupError('un profesor no tiene nombre');
     if (!Array.isArray(t.unavailable)) t.unavailable = [];
     texts(t.unavailable, 'la disponibilidad de un profesor no es válida');
+    if (t.limits == null) delete t.limits;
+    else if (!isObj(t.limits) || !isLimit(t.limits.gapsPerDay) || !isLimit(t.limits.gapsPerWeek) || !isLimit(t.limits.hoursDaily, 1))
+      throw new BackupError('los límites propios de un profesor no son válidos');
   }
   for (const r of withIds(x.rooms ?? [], 'salas')) if (!isStr(r.name)) throw new BackupError('una sala no tiene nombre');
   x.rooms ??= [];

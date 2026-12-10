@@ -12,8 +12,8 @@ export function PageHead({ title, children, actions }: { title: string; children
 }
 
 /** Número opcional: vacío = null. Se confirma al salir del campo para no perder lo que se está escribiendo. */
-export function NullableNumber({ value, onChange, min = 0, max, placeholder, id, className = 'input narrow' }: {
-  value: number | null; onChange: (v: number | null) => void; min?: number; max?: number; placeholder?: string; id?: string; className?: string;
+export function NullableNumber({ value, onChange, min = 0, max, placeholder, id, className = 'input narrow', ariaLabel }: {
+  value: number | null; onChange: (v: number | null) => void; min?: number; max?: number; placeholder?: string; id?: string; className?: string; ariaLabel?: string;
 }) {
   const [text, setText] = useDraft(value == null ? '' : String(value));
   const commit = () => {
@@ -23,7 +23,7 @@ export function NullableNumber({ value, onChange, min = 0, max, placeholder, id,
     else setText(value == null ? '' : String(value));
   };
   return (
-    <input id={id} className={className} inputMode="numeric" value={text} placeholder={placeholder}
+    <input id={id} className={className} inputMode="numeric" value={text} placeholder={placeholder} aria-label={ariaLabel}
       onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
   );
 }
