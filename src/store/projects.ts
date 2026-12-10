@@ -4,7 +4,7 @@ import { createJSONStorage, persist, type StateStorage } from 'zustand/middlewar
 import { del, get, update } from 'idb-keyval';
 import { mergeProjects } from './mergeProjects';
 import type { Id, Project, Timetable } from '../domain/types';
-import { migrateProject, newId } from '../domain/types';
+import { isStale, migrateProject, newId } from '../domain/types';
 import { emptyProject, exampleProject } from '../domain/defaults';
 import { useHealth } from './health';
 
@@ -295,8 +295,7 @@ export function undoState(s: Pick<State, 'currentId' | 'projects' | 'history'>) 
 
 export const useCurrent = () => useProjects((s) => (s.currentId ? s.projects[s.currentId] ?? null : null));
 
-/** El horario guardado ya no corresponde a los datos actuales (se editó algo después de generar). */
-export const isStale = (p: Project) => !!p.timetable && p.updatedAt > p.timetable.generatedAt;
+export { isStale };
 
 /** Hay cambios sin respaldar desde hace más de una semana. */
 export const needsBackup = (p: Project) =>

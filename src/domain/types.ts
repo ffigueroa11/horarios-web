@@ -158,6 +158,18 @@ export interface ImportReport {
   lost: string[];
 }
 
+/**
+ * Período de clases para exportar calendarios .ics. Lo escribe el usuario: la app no conoce las fechas del colegio ni
+ * los feriados. Las fechas son "AAAA-MM-DD".
+ */
+export interface SchoolCalendar {
+  start: string;
+  end: string;
+  timeZone: string;
+  /** Días sin clases, ambos extremos incluidos. Un día suelto tiene from = to. */
+  excluded: { from: string; to: string }[];
+}
+
 export interface Project {
   id: Id;
   name: string;
@@ -178,6 +190,8 @@ export interface Project {
   timetable: Timetable | null;
   /** Informe de la importación, hasta que el usuario lo cierre. */
   importReport?: ImportReport;
+  /** Falta hasta que el usuario exporta un calendario. No afecta al horario. */
+  calendar?: SchoolCalendar;
 }
 
 export function findGroup(c: Course | undefined, groupId: Id | null): { division: Division; group: CourseGroup } | null {
@@ -244,7 +258,10 @@ function pruneOrphans(p: Project) {
   }
 }
 
-export const slotKey = (day: number, periodId: Id) => `${day}:${periodId}`;
+/** El horario guardado ya no corresponde a los datos actuales (se editó algo después de generar). */
+export const isStale = (p: Project) => !!p.timetable && p.updatedAt > p.timetable.generatedAt;
+
+export const slotKey =(day: number, periodId: Id) => `${day}:${periodId}`;
 export const activityKey = (assignmentId: Id, index: number): ActivityKey => `${assignmentId}#${index}`;
 /** Descompone claves de carga o electivo sin depender del largo de sus IDs.
  * Una clave inválida devuelve un índice NaN y no identifica ninguna unidad. */
