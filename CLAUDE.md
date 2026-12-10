@@ -44,7 +44,8 @@ pages/, ui/ (React) ──> store/ (zustand + IndexedDB) ──> engine/ (Worker
 
 - **`src/domain/` no importa React** y se prueba en Node. Toda la lógica va ahí: modelo y migración (`types.ts`),
   revisión previa (`validate.ts`), proyecto → `.fet` (`fetExport.ts`), salida de FET → horario (`fetResult.ts`),
-  `.fet` → proyecto (`fetImport.ts`), ajuste manual sin motor (`manual.ts`) y respaldos (`backup.ts`).
+  `.fet` → proyecto (`fetImport.ts`), ajuste manual sin motor (`manual.ts`, `relocate.ts`), profesores libres
+  (`libres.ts`), calendario `.ics` (`ics.ts`) y respaldos (`backup.ts`).
 - **Unidades** (`units.ts`): la carga académica y las opciones de electivos se unifican como `Unit`. Una franja de
   electivos es una *división sintética* del curso. Para razonar sobre alumnos usa `effectiveDivisions` y
   `courseStudentSets`, nunca `course.divisions` directamente.

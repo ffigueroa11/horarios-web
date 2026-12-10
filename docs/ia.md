@@ -267,6 +267,9 @@ const Parche = z.object({ ops: z.array(PatchOp).max(20), dudas: z.array(z.string
 
 ### IA4. Liberar a un docente en el ajuste manual
 
+> **Estado (fase 3):** `relocate.ts` ya existe, pero para un bloque: `relocate(p, keys)` devuelve sus destinos válidos
+> ordenados por impacto. Falta la variante descrita aquí, que parte de un docente y un horario por liberar.
+
 `relocate(p, objetivo)` en `src/domain/relocate.ts` toma cada clase del docente en los tramos que se quieren liberar,
 junto con sus `companions`, y la prueba con `checkPlace` en todos los tramos. Eso cubre movimientos directos e
 intercambios. Luego ordena los resultados por ventanas nuevas y docentes afectados. Son unas 6 clases × 45 tramos, una

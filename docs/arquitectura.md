@@ -54,6 +54,7 @@ Definido en [`types.ts`](../src/domain/types.ts). Un `Project` es un horario com
 | `rules` | Preferencias globales |
 | `locks` | Bloques fijados |
 | `timetable` | Último horario generado, o `null` |
+| `calendar` | Período, zona horaria y días sin clases para exportar `.ics`. Falta hasta la primera exportación |
 
 ### Unidades
 
@@ -236,6 +237,61 @@ Tres decisiones de diseño:
 - Mover o intercambiar fija el bloque, para que se mantenga al regenerar. `companions` asegura que las clases en
   paralelo se muevan juntas.
 
+## Uso diario
+
+Consultas y exportaciones sobre el horario guardado. Ninguna llama al motor ni usa la red.
+
+### Profesores libres
+
+[`freeTeachers`](../src/domain/libres.ts) clasifica a cada profesor en un día y bloque. Se aplica el primer estado que
+corresponda:
+
+| Estado | Cuándo |
+|---|---|
+| `en-clase` | El horario le asigna una clase a esa hora, aunque contradiga su disponibilidad |
+| `no-disponible` | Marcó que no puede |
+| `restriccion` | Tramo sin clases, consejo, máximo de días (y ese día no viene) o máximo de horas diarias ya cumplido |
+| `sin-datos` | No hay horario, le faltan bloques por ubicar (`unplaced`) o el horario está desactualizado |
+| `libre` | Nada de lo anterior |
+
+**`libre` nunca debe presentarse como autorización para reemplazar**: el modelo no sabe quién puede dictar qué, ni quién
+está en el colegio. Con el horario desactualizado nadie aparece como libre; la pantalla los lista como "Por confirmar".
+
+### Destinos de un bloque
+
+[`relocate`](../src/domain/relocate.ts) no decide qué es válido: usa los mismos `placeTargets` de la grilla y calcula qué
+cambiaría en cada lugar. El orden compara criterio por criterio, sin puntajes, para poder explicarlo: bloques fijados que
+se moverían, preferencias que se dejan de cumplir (menos las que se recuperan), profesores que vendrían un día más,
+personas y cursos afectados y ventanas. Aplicar pasa por el mismo `tryMove` que la grilla, tras confirmar, y se deshace
+igual. Se calcula solo al abrir la lista.
+
+### Calendario .ics
+
+[`buildIcs`](../src/domain/ics.ts) crea un evento semanal por clase. Decisiones:
+
+- **Fechas:** las escribe el usuario. La app no propone inicio, término ni feriados. `calendarProblems` dice qué falta.
+- **Zona horaria:** por defecto `America/Santiago`. El archivo incluye un `VTIMEZONE` con los cambios de hora del período,
+  calculados con `Intl`, sin una regla anual escrita a mano (las de Chile han cambiado varias veces). Si el gobierno
+  cambia la fecha del cambio de hora, vale lo que sepa el navegador al exportar; las aplicaciones que reconocen el nombre
+  de la zona usan sus propios datos.
+- **Identificadores:** dependen del horario, de la persona o curso y de la clave de la actividad, no de la fecha ni del
+  lugar. Reimportar actualiza en vez de duplicar, si la aplicación lo permite. `SEQUENCE` crece con la hora de exportación. Duplicar un
+  horario crea identificadores nuevos.
+- **Exclusiones:** `EXDATE` solo para fechas intermedias; si el primer día está excluido, la serie empieza en el siguiente.
+- **Cursos con grupos:** por omisión van todas las clases; se puede elegir un grupo por división o franja.
+- **Guardado:** `calendar` es opcional y se guarda con `touch: false` al descargar. No se subió `BACKUP_VERSION`: una
+  versión anterior lo ignora sin perder nada. `checkProject` descarta uno mal formado.
+
+## Accesibilidad
+
+- **Grillas:** con `interactive`, `WeekGrid` usa `role="grid"`: una sola celda recibe el Tab y las flechas, Inicio y Fin
+  recorren el resto. El `tabindex` se ajusta en el DOM tras cada dibujo (`useGridKeys`), para no redibujar al moverse.
+- **Alternativa a arrastrar:** Enter selecciona y mueve, y "Ver destinos" lista los lugares con botones.
+- **Foco:** al cambiar de pantalla pasa a `main`; `ConfirmButton` lo lleva a la pregunta (no al botón que confirma) y lo
+  devuelve al cancelar; `MenuButton` se recorre con flechas y Esc lo devuelve al botón. **Si un control desaparece al
+  usarlo, decide adónde va el foco.**
+- **Impresión:** usa siempre los colores claros, también en modo oscuro.
+
 ## Persistencia
 
 - [`projects.ts`](../src/store/projects.ts) guarda `{ projects, currentId }` como un JSON en IndexedDB, clave
@@ -376,6 +432,9 @@ también la política de página para los alias. La directiva `frame-ancestors` 
 | [`diagnose.test.ts`](../src/domain/diagnose.test.ts), [`relax.test.ts`](../src/domain/relax.test.ts), [`store/relax.test.ts`](../src/store/relax.test.ts) | Sin hallazgos demostrados falsos en los colegios de referencia; variantes sobre copias, orden, cancelación y exclusión con la generación (motor simulado) | `npm test` |
 | [`relax.integration.test.ts`](../src/domain/relax.integration.test.ts) | Alternativas con el motor real: franja sin horario común y colegio difícil | `npm test` |
 | [`e2e/diagnostico.spec.ts`](../e2e/diagnostico.spec.ts) | Diagnóstico, evaluar, confirmar y detener en el navegador | `npm run build`, luego `npm run e2e` |
+| [`libres.test.ts`](../src/domain/libres.test.ts), [`relocate.test.ts`](../src/domain/relocate.test.ts) | Estados de cada profesor contrastados con las ubicaciones del colegio de referencia; destinos aplicados sin choques, con el impacto anunciado y en orden | `npm test` |
+| [`ics.test.ts`](../src/domain/ics.test.ts) | Formato, recurrencias, exclusiones, cambios de hora (leídos del propio archivo y comparados con `Intl`) e identificadores | `npm test` |
+| [`e2e/uso-diario.spec.ts`](../e2e/uso-diario.spec.ts) | Profesores libres, destinos con teclado, calendario, impresión y uso sin conexión | `npm run build`, luego `npm run e2e` |
 | [`projects.test.ts`](../src/store/projects.test.ts) | Cuándo un horario queda desactualizado al importar, duplicar y editar | `npm test` |
 | [`engine.test.ts`](../src/cloud/engine.test.ts), [`account.test.ts`](../src/store/account.test.ts) | Sincronización con una nube en memoria, y espacios de datos por cuenta | `npm test` |
 | [`large.test.ts`](../src/domain/large.test.ts) | Que las referencias se lean sin errores; con `LARGE=1`, tiempos en un colegio sintético y en dos reales anonimizados ([`fixtures/`](../src/domain/fixtures/)) | `LARGE=1 npx vitest run src/domain/large.test.ts` |
