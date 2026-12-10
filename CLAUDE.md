@@ -49,6 +49,8 @@ pages/, ui/ (React) ──> store/ (zustand + IndexedDB) ──> engine/ (Worker
 - **Unidades** (`units.ts`): la carga académica y las opciones de electivos se unifican como `Unit`. Una franja de
   electivos es una *división sintética* del curso. Para razonar sobre alumnos usa `effectiveDivisions` y
   `courseStudentSets`, nunca `course.divisions` directamente.
+- **Límites propios** (`limits.ts`): un profesor o un curso puede reemplazar ventanas, horas diarias y reglas de cursos.
+  Léelos con `teacherLimits` y `courseLimits`, nunca directamente de `rules`.
 - **Claves**: tramo `${día}:${idTramo}`, actividad `${idUnidad}#${índiceBloque}`. Los fijados (`locks`) y las
   ubicaciones se guardan por clave de actividad.
 - **FET usa nombres como identificadores.** `exportFet` genera nombres únicos y devuelve los mapas de vuelta, que solo

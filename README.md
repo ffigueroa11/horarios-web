@@ -19,7 +19,8 @@ cuenta, los datos del colegio no salen del navegador; con una cuenta opcional, s
 5. **Preferencias**: sin horas libres para los cursos, empezar en el primer bloque, repartir asignaturas en días
    distintos, ventanas y horas diarias máximas de profesores, horas diarias máximas de cursos, consejo de
    profesores, bloques permitidos por asignatura. Repartir en días y bloques permitidos pueden ser obligatorios o
-   preferibles; las demás reglas son siempre obligatorias.
+   preferibles; las demás reglas son siempre obligatorias. Un profesor o un curso puede tener límites propios, que
+   reemplazan a los generales.
 6. **Generar**: revisión previa con errores y avisos claros, cálculo con progreso, y explicación del problema
    (con los mensajes de FET en español) cuando el horario no es posible. Un diagnóstico separa lo demostrado
    (imposible con estos datos) de las hipótesis, y evalúa con el motor alternativas de una sola regla, que solo se
@@ -74,6 +75,7 @@ src/
     types.ts         Modelo de datos y migración de versiones anteriores
     units.ts         "Unidades de clase": carga académica y opciones de electivos con la misma forma
     defaults.ts      Proyecto vacío y "Liceo de ejemplo"
+    limits.ts        Límites vigentes de cada profesor y curso (propios o generales)
     validate.ts      Revisión previa: errores y avisos antes de generar
     fetExport.ts     Proyecto → XML .fet (nombres únicos, restricciones FET)
     fetResult.ts     Salida de FET → ubicaciones; mensajes en español
@@ -112,6 +114,7 @@ e2e/                 Pruebas de navegador (Playwright)
 | Ventanas de profesores | ConstraintTeachersMaxGapsPerDay / PerWeek |
 | Horas diarias máximas | ConstraintTeachersMaxHoursDaily / ConstraintStudentsMaxHoursDaily |
 | Cursos sin horas libres / empezar en el 1° bloque | ConstraintStudentsMaxGapsPerWeek = 0 / ConstraintStudentsEarlyMaxBeginningsAtSecondHour = 0 |
+| Las tres reglas anteriores, si alguien tiene un límite propio | Una restricción por profesor (ConstraintTeacherMax…) o por curso (ConstraintStudentsSet…) en lugar de la general |
 | Bloques permitidos por asignatura | ConstraintActivitiesPreferredTimeSlots |
 | Sala especial | ConstraintSubjectPreferredRoom |
 | Bloque fijado o movido a mano | ConstraintActivityPreferredStartingTime |

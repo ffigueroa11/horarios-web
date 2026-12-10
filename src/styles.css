@@ -164,6 +164,10 @@ table.data.teacher-list tr[aria-selected='true'] td .btn { font-weight: 700; }
 .menu > summary.icon-btn { font-size: 1.2rem; letter-spacing: .05em; }
 .limit-field .row { gap: 12px; }
 .limits { gap: 18px 28px; align-items: flex-start; }
+/* Dentro de una tabla (reglas de un curso) son campos sueltos, no celdas: con borde y a su ancho. */
+table.data td .limits .input { width: auto; }
+table.data td .limits .input.narrow { width: 90px; }
+table.data td .limits .input:not(:hover):not(:focus):not([aria-invalid]) { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 6px; }
 .btn.big { padding: 12px 22px; font-size: 1.05rem; }
 details.advanced summary { cursor: pointer; color: var(--muted); }
 details.advanced[open] summary { margin-bottom: 8px; }

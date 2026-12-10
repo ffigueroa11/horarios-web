@@ -13,13 +13,14 @@ import { courseStudentSets, parallelRows, unitById, unitIdOf, units, type Unit }
 import { hours, type Step } from './validate';
 import { lockProblems, slotProblem } from './manual';
 import { describeActivity, describeUnit, type FetOutcome } from './fetResult';
+import { courseLimits, hasOwnLimit, teacherLimits } from './limits';
 import type { Change } from './relax';
 
 export type Certainty = 'demostrado' | 'hipotesis';
 export type Severity = 'critica' | 'alta' | 'media' | 'baja';
 export type FindingKind =
   | 'carga-profesor' | 'bloques-seguidos' | 'dias-profesor' | 'repartir-dias' | 'ventana-asignatura' | 'sala'
-  | 'paralelas' | 'fijados' | 'carga-curso' | 'reglas';
+  | 'paralelas' | 'fijados' | 'carga-curso' | 'reglas' | 'limites-propios';
 
 export interface Entities {
   teachers: Id[];
@@ -182,8 +183,6 @@ export function diagnose(p: Project, ctx: DiagnoseContext = {}): Diagnosis {
   const nameOf = <T extends { id: string; name: string }>(list: T[], id: string | null | undefined) => list.find((x) => x.id === id)?.name ?? '—';
   const subjectName = (id: Id) => nameOf(p.subjects, id);
   const spreadHard = p.rules.spreadSubjectDays && p.rules.spreadStrength === 'obligatoria';
-  const tDaily = p.rules.teacherMaxHoursDaily;
-  const cDaily = p.rules.courseMaxHoursDaily;
   const school = schoolMask(p);
   const effectiveMaxDays = (t: Teacher | undefined) => (t?.maxDays != null && t.maxDays < days ? t.maxDays : null);
   const unitCourses = (u: Unit) => [...new Set(u.audience.map((a) => a.courseId))];
@@ -211,6 +210,7 @@ export function diagnose(p: Project, ctx: DiagnoseContext = {}): Diagnosis {
     const maxDays = effectiveMaxDays(t);
     const myLocks = locks.filter((l) => l.unit.teacherId === t.id);
     const requiredDays = new Set(myLocks.map((l) => l.day));
+    const tDaily = teacherLimits(p, t).hoursDaily;
     const limits: Limits = { daily: tDaily, maxDays, requiredDays };
     const ent = { teachers: [t.id], subjects: [...new Set(mine.map((u) => u.subjectId))], courses: [...new Set(mine.flatMap(unitCourses))] };
 
@@ -240,7 +240,7 @@ export function diagnose(p: Project, ctx: DiagnoseContext = {}): Diagnosis {
       if (t.unavailable.length && !capacityGap(teacherMask(p, t, { ignoreUnavailable: true }), sizes, limits))
         changes.push({ kind: 'teacher-available', teacherId: t.id });
       if (tDaily != null && !capacityGap(mask, sizes, { ...limits, daily: null }))
-        changes.push({ kind: 'teacher-max-hours-daily', value: tDaily + 1 });
+        changes.push(hasOwnLimit(t, 'hoursDaily') ? { kind: 'teacher-own-limit', teacherId: t.id, limit: 'hoursDaily', value: tDaily + 1 } : { kind: 'teacher-max-hours-daily', value: tDaily + 1 });
       if (p.rules.teacherMeetingSlots.length && !capacityGap(teacherMask(p, t, { ignoreMeeting: true }), sizes, limits))
         changes.push({ kind: 'meeting-off' });
       const limitsText = [
@@ -310,23 +310,24 @@ export function diagnose(p: Project, ctx: DiagnoseContext = {}): Diagnosis {
     const windowIds = p.rules.subjectWindows.filter((w) => w.subjectId === s.id && w.strength === 'obligatoria').map((w) => w.id);
     const soften: Change[] = windowIds.map((windowId) => ({ kind: 'window-preferible', windowId }));
     const allowed = countMask(and(school, win));
-    // Por profesor: sus clases de la asignatura caben en la ventana y en su disponibilidad.
+    // Por profesor: sus clases de la asignatura caben en la ventana y en su disponibilidad. Las clases sin profesor no
+    // se suman: las de distintos cursos pueden ir a la misma hora. Más abajo se revisan por alumno.
     for (const tid of new Set(mine.map((u) => u.teacherId))) {
       const t = p.teachers.find((x) => x.id === tid);
+      if (!t) continue;
       const list = mine.filter((u) => u.teacherId === tid);
       const sizes = list.flatMap((u) => u.blocks);
-      const gap = capacityGap(and(teacherMask(p, t), win), sizes, { daily: t ? tDaily : cDaily, maxDays: effectiveMaxDays(t) });
+      const gap = capacityGap(and(teacherMask(p, t), win), sizes, { daily: teacherLimits(p, t).hoursDaily, maxDays: effectiveMaxDays(t) });
       if (!gap) continue;
-      const who = t ? t.name : 'Las clases sin profesor';
       add({
         id: `ventana-asignatura:${s.id}:${tid ?? '-'}`, kind: 'ventana-asignatura', certainty: 'demostrado', severity: 'critica', step: 'reglas',
         title: gap.size === 1
-          ? `${s.name} solo puede ir en ciertos bloques, y ahí no caben las ${gap.need} horas de ${t ? t.name : 'sus clases sin profesor'}.`
-          : `${s.name} tiene clases de ${gap.size} horas, pero en sus bloques permitidos ${t ? `y con la disponibilidad de ${t.name} ` : ''}solo caben ${gap.fit} de las ${gap.need}.`,
-        evidence: [`Bloques permitidos en la semana: ${allowed}.`, gap.size === 1 ? `${who}: ${gap.need} horas, caben ${gap.fit}.` : `Espacios de ${gap.size} bloques seguidos dentro de lo permitido: ${gap.fit}.`],
-        action: `Amplía los bloques permitidos de ${s.name} en Preferencias, déjala como preferible${t?.unavailable.length ? `, o amplía la disponibilidad de ${t.name}` : ''}.`,
-        entities: { teachers: t ? [t.id] : [], subjects: [s.id], courses: [...new Set(list.flatMap(unitCourses))] },
-        changes: [...soften, ...(t?.unavailable.length ? [{ kind: 'teacher-available', teacherId: t.id } as Change] : [])],
+          ? `${s.name} solo puede ir en ciertos bloques, y ahí no caben las ${gap.need} horas de ${t.name}.`
+          : `${s.name} tiene clases de ${gap.size} horas, pero en sus bloques permitidos y con la disponibilidad de ${t.name} solo caben ${gap.fit} de las ${gap.need}.`,
+        evidence: [`Bloques permitidos en la semana: ${allowed}.`, gap.size === 1 ? `${t.name}: ${gap.need} horas, caben ${gap.fit}.` : `Espacios de ${gap.size} bloques seguidos dentro de lo permitido: ${gap.fit}.`],
+        action: `Amplía los bloques permitidos de ${s.name} en Preferencias, déjala como preferible${t.unavailable.length ? `, o amplía la disponibilidad de ${t.name}` : ''}.`,
+        entities: { teachers: [t.id], subjects: [s.id], courses: [...new Set(list.flatMap(unitCourses))] },
+        changes: [...soften, ...(t.unavailable.length ? [{ kind: 'teacher-available', teacherId: t.id } as Change] : [])],
       });
     }
     // Por sala: una asignatura con sala especial y bloques permitidos usa la sala solo en esos bloques.
@@ -351,7 +352,7 @@ export function diagnose(p: Project, ctx: DiagnoseContext = {}): Diagnosis {
       for (const combo of combos) {
         const ids = new Set(combo.map((g) => g.id));
         const list = mine.filter((u) => u.audience.some((a) => a.courseId === c.id && (!a.groupId || ids.has(a.groupId))));
-        const gap = capacityGap(and(school, win), list.flatMap((u) => u.blocks), { daily: cDaily });
+        const gap = capacityGap(and(school, win), list.flatMap((u) => u.blocks), { daily: courseLimits(p, c).hoursDaily });
         if (!gap) continue;
         add({
           id: `ventana-asignatura:${s.id}:curso:${c.id}`, kind: 'ventana-asignatura', certainty: 'demostrado', severity: 'critica', step: 'reglas',
@@ -369,6 +370,7 @@ export function diagnose(p: Project, ctx: DiagnoseContext = {}): Diagnosis {
   for (const c of p.courses) {
     const combos = courseStudentSets(p, c);
     if (combos.length > 64) continue;
+    const cDaily = courseLimits(p, c).hoursDaily;
     for (const combo of combos) {
       const ids = new Set(combo.map((g) => g.id));
       const list = all.filter((u) => u.audience.some((a) => a.courseId === c.id && (!a.groupId || ids.has(a.groupId))));
@@ -380,9 +382,9 @@ export function diagnose(p: Project, ctx: DiagnoseContext = {}): Diagnosis {
         title: gap.size === 1
           ? `${who} tiene ${gap.need} horas, pero ${cDaily != null ? `con un máximo de ${cDaily} horas diarias ` : ''}caben ${gap.fit}.`
           : `${who} tiene ${gap.need} clases de ${gap.size} horas seguidas o más, y la jornada solo admite ${gap.fit}.`,
-        evidence: [`Bloques de clase en la semana: ${countMask(school)}.`, ...(cDaily != null ? [`Máximo diario de los cursos: ${cDaily}.`] : [])],
+        evidence: [`Bloques de clase en la semana: ${countMask(school)}.`, ...(cDaily != null ? [`Máximo diario ${hasOwnLimit(c, 'hoursDaily') ? 'del curso' : 'de los cursos'}: ${cDaily}.`] : [])],
         action: 'Reduce la carga del curso, divide bloques largos o amplía la jornada.',
-        entities: { courses: [c.id] }, changes: cDaily != null ? [{ kind: 'course-max-hours-daily', value: cDaily + 1 }] : [],
+        entities: { courses: [c.id] }, changes: cDaily == null ? [] : [hasOwnLimit(c, 'hoursDaily') ? { kind: 'course-own-hours-daily', courseId: c.id, value: cDaily + 1 } : { kind: 'course-max-hours-daily', value: cDaily + 1 }],
       });
       break;
     }
@@ -441,6 +443,7 @@ export function diagnose(p: Project, ctx: DiagnoseContext = {}): Diagnosis {
     for (const t of teachers) common = and(common, teacherMask(p, t));
     const sizes = rowUnits[0].blocks.slice(0, row.blocks);
     const maxDays = teachers.reduce<number | null>((m, t) => { const v = effectiveMaxDays(t); return v == null ? m : m == null ? v : Math.min(m, v); }, null);
+    const tDaily = teachers.reduce<number | null>((m, t) => { const v = teacherLimits(p, t).hoursDaily; return v == null ? m : Math.min(m ?? v, v); }, null);
     const tight = teachers.filter((t) => t.unavailable.length > 0).sort((a, b) => b.unavailable.length - a.unavailable.length).slice(0, 2);
     const changes: Change[] = [
       ...tight.map((t) => ({ kind: 'teacher-available', teacherId: t.id }) as Change),
@@ -547,6 +550,52 @@ export function diagnose(p: Project, ctx: DiagnoseContext = {}): Diagnosis {
           ...(r.teacherMaxGapsPerWeek != null ? [{ kind: 'teacher-gaps-week', value: r.teacherMaxGapsPerWeek + 2 } as Change] : []),
         ],
       });
+    // Límites propios más exigentes que los generales, o de por sí bajos: afectan a una persona o un curso.
+    for (const t of p.teachers) {
+      const mine = all.filter((u) => u.teacherId === t.id);
+      if (mine.length === 0) continue;
+      const changes: Change[] = [], evidence: string[] = [];
+      for (const [limit, general, low, step, label] of [
+        ['gapsPerDay', r.teacherMaxGapsPerDay, 1, 1, 'Máximo de ventanas por día'],
+        ['gapsPerWeek', r.teacherMaxGapsPerWeek, 3, 2, 'Máximo de ventanas por semana'],
+        ['hoursDaily', r.teacherMaxHoursDaily, 0, 1, 'Máximo de horas diarias'],
+      ] as const) {
+        const v = t.limits?.[limit];
+        if (v == null || (v > low && v >= (general ?? Infinity))) continue;
+        evidence.push(`${label}: ${v} (general: ${general ?? 'sin límite'}).`);
+        changes.push({ kind: 'teacher-own-limit', teacherId: t.id, limit, value: v + step });
+      }
+      if (changes.length > 0)
+        add({
+          id: `limites-propios:${t.id}`, kind: 'limites-propios', certainty: 'hipotesis', severity: 'media', step: 'profesores',
+          title: `${t.name} tiene límites propios que restringen dónde pueden ir sus clases.`,
+          evidence, action: `Prueba subiendo los límites propios de ${t.name}, en Profesores.`,
+          entities: { teachers: [t.id], subjects: [...new Set(mine.map((u) => u.subjectId))] }, changes,
+        });
+    }
+    for (const c of p.courses) {
+      const own = c.limits;
+      const changes: Change[] = [], evidence: string[] = [];
+      if (own?.startFirstBlock && !r.coursesStartFirstBlock) {
+        evidence.push('Debe empezar en el primer bloque; los demás cursos, no.');
+        changes.push({ kind: 'course-own-rule-off', courseId: c.id, rule: 'startFirstBlock' });
+      }
+      if (own?.noGaps && !r.coursesNoGaps) {
+        evidence.push('No puede tener horas libres entre clases; los demás cursos, sí.');
+        changes.push({ kind: 'course-own-rule-off', courseId: c.id, rule: 'noGaps' });
+      }
+      if (own?.hoursDaily != null && own.hoursDaily < (r.courseMaxHoursDaily ?? Infinity)) {
+        evidence.push(`Máximo de horas diarias: ${own.hoursDaily} (general: ${r.courseMaxHoursDaily ?? 'sin límite'}).`);
+        changes.push({ kind: 'course-own-hours-daily', courseId: c.id, value: own.hoursDaily + 1 });
+      }
+      if (changes.length > 0 && all.some((u) => unitCourses(u).includes(c.id)))
+        add({
+          id: `limites-propios:${c.id}`, kind: 'limites-propios', certainty: 'hipotesis', severity: 'media', step: 'cursos',
+          title: `${c.name} tiene reglas propias más exigentes que las generales.`,
+          evidence, action: `Prueba con las reglas generales para ${c.name}, en Cursos.`,
+          entities: { courses: [c.id] }, changes,
+        });
+    }
     if (spreadHard)
       add({
         id: 'reglas:repartir', kind: 'reglas', certainty: 'hipotesis', severity: 'media', step: 'reglas',

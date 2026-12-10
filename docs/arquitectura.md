@@ -184,6 +184,20 @@ rechaza las ventanas de profesores, las horas libres de alumnos y el inicio en e
 ([medición](mejoras.md#e7-textos-que-no-coinciden-con-el-comportamiento)). Hoy solo "repartir en días" y "bloques
 permitidos" permiten elegir.
 
+### Límites propios de un profesor o curso
+
+`Teacher.limits` y `Course.limits` son opcionales y **reemplazan** al valor general, más estricto o más amplio. En cada
+campo, ausente significa "usa el general" y `null`, "sin límite". El valor vigente se lee siempre con `teacherLimits` y
+`courseLimits` ([`limits.ts`](../src/domain/limits.ts)); leer `rules` directamente ignora las excepciones.
+
+- **Exportar.** FET aplica a la vez la restricción general y la individual, así que una excepción más amplia no tendría
+  efecto. Por eso, si alguien tiene un valor propio en una regla, esa regla se escribe por cada profesor o curso y no se
+  escribe la general. Sin excepciones el `.fet` es idéntico al de antes, y la misma semilla da el mismo horario.
+- **Importar.** `settleOwnLimits` hace el paso inverso: con una general se conserva lo individual solo si es más estricto;
+  sin ella, el valor que comparte la mayoría pasa a ser el general.
+- **Respaldos.** Es un campo adicional: `BACKUP_VERSION` no cambia. Una versión anterior de la app abre el respaldo, pero
+  no conoce los límites propios y genera con los generales.
+
 ## Diagnóstico y alternativas
 
 Cuando no hay horario, [`diagnose.ts`](../src/domain/diagnose.ts) explica por qué sin llamar al motor, y
@@ -459,6 +473,7 @@ pasos deben fallar si no encuentran lo que buscan, no saltarse la comprobación.
 ## Cómo agregar una regla
 
 1. **[`types.ts`](../src/domain/types.ts):** agrega el campo a `Rules` y su valor por defecto en `migrateProject`.
+   Si admite excepciones por profesor o curso, va también en `TeacherLimits` o `CourseLimits` y en `limits.ts`.
 2. **[`defaults.ts`](../src/domain/defaults.ts):** agrégalo a los proyectos nuevos.
 3. **[`ReglasPage.tsx`](../src/pages/ReglasPage.tsx):** agrega el control con una explicación sin términos de FET.
 4. **[`fetExport.ts`](../src/domain/fetExport.ts):** escribe la restricción. **Comprueba con el motor qué pesos admite**
@@ -476,7 +491,6 @@ pasos deben fallar si no encuentran lo que buscan, no saltarse la comprobación.
 
 - Una clase tiene un solo profesor, y no hay actividades sin curso.
 - Las salas son solo las especiales, una por asignatura y sin disponibilidad propia.
-- Las ventanas y las horas diarias son iguales para todos los profesores.
 - Sin cuenta, los datos viven en un solo navegador.
 - Con cuenta, cada horario pertenece a una sola persona: no se comparte entre usuarios.
 

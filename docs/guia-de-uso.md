@@ -114,6 +114,12 @@ Si los electivos son de un solo curso, también puedes usar una división.
 Una **ventana** es una hora libre de un profesor entre dos clases del mismo día. Limitarlas mucho hace bastante más
 difícil encontrar un horario: **empieza con límites holgados y ajústalos después.**
 
+**Excepciones.** Si un profesor o un curso necesita un límite distinto, no cambies el de todos: en **Profesores** ›
+"Ventanas y horas diarias", o en **Cursos** › "Reglas generales", elige un valor propio. Por ejemplo, permitir más
+ventanas a quien tiene pocas horas, o que un curso entre más tarde. El valor propio **reemplaza** al general para esa
+persona o curso, aunque sea más amplio, y siempre es obligatorio. Con "General" vuelve a seguir a los demás.
+Preferencias muestra quiénes tienen valores propios.
+
 ### 8. Generar
 
 La app revisa los datos y separa lo que hay que **corregir**, que impide generar, de los **avisos**, que no lo impiden.

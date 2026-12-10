@@ -34,7 +34,7 @@ La medición de los 15 s por alternativa (fase 2) se hizo el 10 de diciembre: [r
 | 2 | Diagnóstico avanzado de generación (F3) | Integrada (PR #17), con la CI aprobada; medida con los `.fet` reales |
 | — | Hotfix: Firebase 13.4.0 con dependencias coherentes | Integrado (PR #15) |
 | 3 | Herramientas de uso diario (F13, F14) | Integrada (PR #19), con la CI aprobada y publicada; pendiente importar el `.ics` en aplicaciones reales |
-| 4 | Ampliación del modelo académico | Pendiente, según demanda |
+| 4 | Ampliación del modelo académico | En curso: F8 implementada en `fase-4/reglas-individuales`; las demás, según demanda |
 | 5 | Asistencia opcional con IA | Pendiente, según resultados |
 
 ### Fase 0: saneamiento
@@ -135,6 +135,20 @@ docente en un horario completo (IA4 en [ia.md](ia.md)).
 - F7: codocencia; F9: actividades sin curso; F10: salas avanzadas; F11: continuidad de clases.
 - Priorizar según demanda de colegios; cada cambio de esquema requiere migración, respaldos, importación/exportación FET, validación y ajuste manual.
 - Cierre por funcionalidad: pruebas de migración, generación, ajuste manual e importación.
+
+**F8, implementada el 10 de diciembre:**
+
+- Profesores: ventanas por día y por semana, y horas diarias. Cursos: sin horas libres, primer bloque y horas diarias.
+  El valor propio reemplaza al general y siempre es obligatorio ([reglas](arquitectura.md#límites-propios-de-un-profesor-o-curso)).
+- Lo usan la exportación, la importación, la revisión previa, el ajuste manual, los profesores libres, el diagnóstico y
+  las alternativas, que pueden cambiar solo el límite de una persona o curso.
+- Campos opcionales, sin cambiar la versión de los datos ni de los respaldos.
+- De paso se corrigió el diagnóstico: con bloques permitidos obligatorios, sumaba las clases sin profesor de distintos
+  cursos como si no pudieran ir a la misma hora, y podía dar por demostrada una imposibilidad falsa.
+- Verificación local: lint, tipos y build correctos; 223 pruebas aprobadas (7 omitidas); Playwright 86 aprobadas en los cuatro
+  perfiles. `npm run test:firestore` no se ejecutó en local por falta de Java 21; queda a cargo de CI.
+- Fuera de esta entrega: límites por grupo o división, disponibilidad propia de un curso y aplicar un límite a varios
+  profesores a la vez.
 
 ### Fase 5: asistencia con IA
 

@@ -5,6 +5,7 @@ import type { Course, Division, ElectiveBlock, ImportReport, Period, Project, Te
 import { activityKey, migrateProject, newId, slotKey } from './types';
 import { emptyProject, SUBJECT_COLORS } from './defaults';
 import { unesc } from './fetResult';
+import { hasOwnLimit, setOwnLimit } from './limits';
 import { electiveGroupId } from './units';
 
 export class FetImportError extends Error {}
@@ -340,6 +341,25 @@ export function parseFet(text: string, fileName = 'horario.fet'): { project: Pro
       case 'ConstraintStudentsEarlyMaxBeginningsAtSecondHour':
         if (hard && num(c, 'Max_Beginnings_At_Second_Hour') === 0) p.rules.coursesStartFirstBlock = true; else lose('Inicio en el primer bloque, con excepciones');
         break;
+      case 'ConstraintTeacherMaxGapsPerDay': case 'ConstraintTeacherMaxGapsPerWeek': case 'ConstraintTeacherMaxHoursDaily': {
+        const limit = kind === 'ConstraintTeacherMaxGapsPerDay' ? 'gapsPerDay' : kind === 'ConstraintTeacherMaxGapsPerWeek' ? 'gapsPerWeek' : 'hoursDaily';
+        if (!hard) { lose(`${CONSTRAINT_LABELS[kind]}, con peso menor a 100 %`); break; }
+        // Si se repite, FET aplica todas: vale la menor.
+        const t = teacherOf(val(c, 'Teacher_Name'));
+        setOwnLimit(t, limit, Math.min(t.limits?.[limit] ?? Infinity, num(c, limit === 'hoursDaily' ? 'Maximum_Hours_Daily' : 'Max_Gaps')));
+        break;
+      }
+      case 'ConstraintStudentsSetMaxHoursDaily': case 'ConstraintStudentsSetMaxGapsPerWeek': case 'ConstraintStudentsSetEarlyMaxBeginningsAtSecondHour': {
+        const course = p.courses.find((x) => x.name === val(c, 'Students'));
+        if (!hard) lose(`${CONSTRAINT_LABELS[kind]}, con peso menor a 100 %`);
+        else if (!course) lose(`${CONSTRAINT_LABELS[kind]}, para un grupo`);
+        else if (kind === 'ConstraintStudentsSetMaxHoursDaily') setOwnLimit(course, 'hoursDaily', Math.min(course.limits?.hoursDaily ?? Infinity, num(c, 'Maximum_Hours_Daily')));
+        else if (kind === 'ConstraintStudentsSetMaxGapsPerWeek')
+          if (num(c, 'Max_Gaps') === 0) setOwnLimit(course, 'noGaps', true); else lose(`${CONSTRAINT_LABELS[kind]}, distintas de cero`);
+        else if (num(c, 'Max_Beginnings_At_Second_Hour') === 0) setOwnLimit(course, 'startFirstBlock', true);
+        else lose(`${CONSTRAINT_LABELS[kind]}, con excepciones`);
+        break;
+      }
       case 'ConstraintSubjectPreferredRoom': {
         const room = p.rooms.find((r) => r.name === val(c, 'Room'));
         if (hard && room) subjectOf(val(c, 'Subject')).roomId = room.id; else lose('Sala de una asignatura, con peso menor a 100 %');
@@ -363,6 +383,7 @@ export function parseFet(text: string, fileName = 'horario.fet'): { project: Pro
         lose(CONSTRAINT_LABELS[kind] ?? kind.replace(/^Constraint/, ''));
     }
   }
+  const nOwn = settleOwnLimits(p);
   if (minDays.length > 0) {
     p.rules.spreadSubjectDays = true;
     p.rules.spreadStrength = minDays.every(isHard) ? 'obligatoria' : 'preferible';
@@ -401,6 +422,9 @@ export function parseFet(text: string, fileName = 'horario.fet'): { project: Pro
   if (nBlocks > nLocks) kept.push(`${count(nBlocks - nLocks, 'bloque', 'bloques')} sin lugar fijado: los ubicará el motor al generar y pueden quedar distintos al horario original.`);
   if (minDays.length) kept.push(`Repartir asignaturas en días distintos: quedó como regla ${p.rules.spreadStrength} para todos los cursos.`);
 
+  if (nOwn.teachers) kept.push(`${count(nOwn.teachers, 'profesor', 'profesores')} con límites propios de ventanas u horas diarias.`);
+  if (nOwn.courses) kept.push(`${count(nOwn.courses, 'curso', 'cursos')} con reglas propias.`);
+
   const list = (names: string[]) => (names.length > 4 ? `${names.slice(0, 4).join(', ')} y ${names.length - 4} más` : names.join(', '));
   const keptOnly = [...teacherOnly].filter(([, t]) => t.kept > 0).map(([n]) => n);
   const nKept = [...teacherOnly.values()].reduce((n, t) => n + t.kept, 0);
@@ -421,7 +445,40 @@ export function parseFet(text: string, fileName = 'horario.fet'): { project: Pro
   return { project: migrateProject(p), report };
 }
 
-/** Restricciones de FET sin equivalente en la app que aparecen seguido; las demás se informan con su nombre técnico. */
+/**
+ * Pasa de "FET aplica la restricción general y la individual" a "lo propio reemplaza a lo general" (ver limits.ts). Con una
+ * general, queda lo propio solo si es más estricto. Sin ella, el valor que comparte la mayoría pasa a ser el general y
+ * los demás quedan como excepción, para no repetirlo en cada profesor o curso. Devuelve cuántos quedan con límites propios.
+ */
+function settleOwnLimits(p: Project) {
+  const r = p.rules;
+  type Value = number | boolean | null;
+  const settle = <L extends object>(owners: { limits?: L }[], key: keyof L, none: Value, stricter: (own: Value, general: Value) => boolean, general: { get: () => Value; set: (v: Value) => void }) => {
+    const own = (x: { limits?: L }) => x.limits?.[key] as Value | undefined;
+    const put = (x: { limits?: L }, v: Value | undefined) => setOwnLimit<L, keyof L>(x, key, v as L[keyof L] | undefined);
+    if (general.get() !== none) {
+      for (const x of owners) if (own(x) !== undefined && !stricter(own(x)!, general.get())) put(x, undefined);
+      return;
+    }
+    const counts = new Map<Value, number>();
+    for (const x of owners) { const v = own(x); if (v !== undefined) counts.set(v, (counts.get(v) ?? 0) + 1); }
+    const common = [...counts].find(([, n]) => n * 2 > owners.length)?.[0];
+    if (common === undefined) return;
+    general.set(common);
+    for (const x of owners) put(x, own(x) === undefined ? none : own(x) === common ? undefined : own(x));
+  };
+  const lower = (own: Value, general: Value) => (own as number) < (general as number);
+  settle(p.teachers, 'gapsPerDay', null, lower, { get: () => r.teacherMaxGapsPerDay, set: (v) => { r.teacherMaxGapsPerDay = v as number; } });
+  settle(p.teachers, 'gapsPerWeek', null, lower, { get: () => r.teacherMaxGapsPerWeek, set: (v) => { r.teacherMaxGapsPerWeek = v as number; } });
+  settle(p.teachers, 'hoursDaily', null, lower, { get: () => r.teacherMaxHoursDaily, set: (v) => { r.teacherMaxHoursDaily = v as number; } });
+  settle(p.courses, 'hoursDaily', null, lower, { get: () => r.courseMaxHoursDaily, set: (v) => { r.courseMaxHoursDaily = v as number; } });
+  // "Sí" no puede ser más estricto que otro "sí": lo propio sobra.
+  settle(p.courses, 'noGaps', false, () => false, { get: () => r.coursesNoGaps, set: () => { r.coursesNoGaps = true; } });
+  settle(p.courses, 'startFirstBlock', false, () => false, { get: () => r.coursesStartFirstBlock, set: () => { r.coursesStartFirstBlock = true; } });
+  return { teachers: p.teachers.filter((t) => hasOwnLimit(t)).length, courses: p.courses.filter((c) => hasOwnLimit(c)).length };
+}
+
+/** Restricciones de FET sin equivalente en la app que aparecen seguido, o que solo se traspasan en parte; las demás se informan con su nombre técnico. */
 const CONSTRAINT_LABELS: Record<string, string> = {
   ConstraintTwoActivitiesConsecutive: 'Dos actividades seguidas',
   ConstraintActivityEndsStudentsDay: 'Actividad al final del día de los alumnos',
@@ -438,4 +495,6 @@ const CONSTRAINT_LABELS: Record<string, string> = {
   ConstraintStudentsSetMaxHoursDaily: 'Horas diarias de un curso',
   ConstraintTeacherMaxHoursDaily: 'Horas diarias de un profesor',
   ConstraintTeacherMaxGapsPerWeek: 'Ventanas de un profesor',
+  ConstraintTeacherMaxGapsPerDay: 'Ventanas por día de un profesor',
+  ConstraintStudentsSetEarlyMaxBeginningsAtSecondHour: 'Inicio de un curso en el primer bloque',
 };

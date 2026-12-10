@@ -4,6 +4,7 @@ import type { ActivityKey, Project } from './types';
 import { activityKey, parseActivityKey, slotKey } from './types';
 import { courseStudentSets, effectiveDivisions, parallelRows, units } from './units';
 import { slotProblem } from './manual';
+import { courseLimits, hasOwnLimit, teacherLimits } from './limits';
 
 export interface FetExport {
   xml: string;
@@ -204,18 +205,42 @@ export function exportFet(p: Project): FetExport {
       w('<MinDays>1</MinDays><Active>true</Active><Comments></Comments></ConstraintMinDaysBetweenActivities>');
     }
 
-  if (rules.teacherMaxGapsPerDay != null)
-    w(`<ConstraintTeachersMaxGapsPerDay><Weight_Percentage>100</Weight_Percentage><Max_Gaps>${rules.teacherMaxGapsPerDay}</Max_Gaps><Active>true</Active><Comments></Comments></ConstraintTeachersMaxGapsPerDay>`);
-  if (rules.teacherMaxGapsPerWeek != null)
-    w(`<ConstraintTeachersMaxGapsPerWeek><Weight_Percentage>100</Weight_Percentage><Max_Gaps>${rules.teacherMaxGapsPerWeek}</Max_Gaps><Active>true</Active><Comments></Comments></ConstraintTeachersMaxGapsPerWeek>`);
-  if (rules.teacherMaxHoursDaily != null)
-    w(`<ConstraintTeachersMaxHoursDaily><Weight_Percentage>100</Weight_Percentage><Maximum_Hours_Daily>${rules.teacherMaxHoursDaily}</Maximum_Hours_Daily><Active>true</Active><Comments></Comments></ConstraintTeachersMaxHoursDaily>`);
-  if (rules.courseMaxHoursDaily != null)
-    w(`<ConstraintStudentsMaxHoursDaily><Weight_Percentage>100</Weight_Percentage><Maximum_Hours_Daily>${rules.courseMaxHoursDaily}</Maximum_Hours_Daily><Active>true</Active><Comments></Comments></ConstraintStudentsMaxHoursDaily>`);
-  if (rules.coursesNoGaps)
-    w('<ConstraintStudentsMaxGapsPerWeek><Weight_Percentage>100</Weight_Percentage><Max_Gaps>0</Max_Gaps><Active>true</Active><Comments></Comments></ConstraintStudentsMaxGapsPerWeek>');
-  if (rules.coursesStartFirstBlock)
-    w('<ConstraintStudentsEarlyMaxBeginningsAtSecondHour><Weight_Percentage>100</Weight_Percentage><Max_Beginnings_At_Second_Hour>0</Max_Beginnings_At_Second_Hour><Active>true</Active><Comments></Comments></ConstraintStudentsEarlyMaxBeginningsAtSecondHour>');
+  // Ventanas, horas diarias y reglas de cursos. FET aplica a la vez la restricción general y la individual, así que una
+  // excepción más amplia no serviría: si alguien tiene un valor propio, se escribe una restricción por persona o curso.
+  // Sin excepciones se mantiene la general, y con la misma semilla sale el mismo horario que antes.
+  const rule = (name: string, body: string) =>
+    w(`<${name}><Weight_Percentage>100</Weight_Percentage>${body}<Active>true</Active><Comments></Comments></${name}>`);
+  const teacherRule = (key: 'gapsPerDay' | 'gapsPerWeek' | 'hoursDaily', general: number | null, kind: string, tag: string) => {
+    const value = (n: number) => `<${tag}>${n}</${tag}>`;
+    if (!p.teachers.some((t) => hasOwnLimit(t, key))) {
+      if (general != null) rule(`ConstraintTeachers${kind}`, value(general));
+      return;
+    }
+    for (const t of p.teachers) {
+      const n = teacherLimits(p, t)[key];
+      if (n != null) rule(`ConstraintTeacher${kind}`, `<Teacher_Name>${esc(teacherNames.get(t.id)!)}</Teacher_Name>${value(n)}`);
+    }
+  };
+  teacherRule('gapsPerDay', rules.teacherMaxGapsPerDay, 'MaxGapsPerDay', 'Max_Gaps');
+  teacherRule('gapsPerWeek', rules.teacherMaxGapsPerWeek, 'MaxGapsPerWeek', 'Max_Gaps');
+  teacherRule('hoursDaily', rules.teacherMaxHoursDaily, 'MaxHoursDaily', 'Maximum_Hours_Daily');
+
+  const courseRule = (key: 'noGaps' | 'startFirstBlock' | 'hoursDaily', kind: string, tag: string) => {
+    // true se escribe como 0: cero horas libres, o cero inicios después del primer bloque.
+    const body = (v: number | boolean | null) => (v == null || v === false ? null : `<${tag}>${v === true ? 0 : v}</${tag}>`);
+    if (!p.courses.some((c) => hasOwnLimit(c, key))) {
+      const general = body(courseLimits(p, undefined)[key]);
+      if (general) rule(`ConstraintStudents${kind}`, general);
+      return;
+    }
+    for (const c of p.courses) {
+      const own = body(courseLimits(p, c)[key]);
+      if (own) rule(`ConstraintStudentsSet${kind}`, `${own}<Students>${esc(courseNames.get(c.id)!)}</Students>`);
+    }
+  };
+  courseRule('hoursDaily', 'MaxHoursDaily', 'Maximum_Hours_Daily');
+  courseRule('noGaps', 'MaxGapsPerWeek', 'Max_Gaps');
+  courseRule('startFirstBlock', 'EarlyMaxBeginningsAtSecondHour', 'Max_Beginnings_At_Second_Hour');
 
   for (const win of rules.subjectWindows) {
     if (!subjectNames.has(win.subjectId)) continue;

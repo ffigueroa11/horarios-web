@@ -37,11 +37,29 @@ export interface Division {
   parallel: boolean;
 }
 
+/** Reglas propias de un curso. Reemplazan a las generales (ver limits.ts): si falta el campo, vale la general. */
+export interface CourseLimits {
+  noGaps?: boolean;
+  startFirstBlock?: boolean;
+  /** null = sin límite, aunque haya uno general. */
+  hoursDaily?: number | null;
+}
+
+/** Límites propios de un profesor. Reemplazan a los generales (ver limits.ts): si falta el campo, vale el general. */
+export interface TeacherLimits {
+  /** null = sin límite, aunque haya uno general. */
+  gapsPerDay?: number | null;
+  gapsPerWeek?: number | null;
+  hoursDaily?: number | null;
+}
+
 export interface Course {
   id: Id;
   name: string; // "1° Medio A"
   level: string; // "1° Medio", para agrupar y copiar carga
   divisions: Division[];
+  /** Falta si el curso sigue en todo las reglas generales. */
+  limits?: CourseLimits;
 }
 
 export interface Subject {
@@ -62,6 +80,8 @@ export interface Teacher {
   maxDays: number | null;
   /** Tramos en que NO puede hacer clases. Clave `${dayIndex}:${periodId}`. */
   unavailable: string[];
+  /** Falta si el profesor sigue en todo los límites generales. */
+  limits?: TeacherLimits;
 }
 
 export interface Room {
@@ -210,6 +230,8 @@ export function migrateProject(p: Project): Project {
   p.rules.courseMaxHoursDaily ??= null;
   p.rules.teacherMeetingSlots ??= [];
   for (const c of p.courses) c.divisions ??= [];
+  // Sin ningún límite propio, el campo no existe: así "tiene límites propios" no depende de cómo se borró el último.
+  for (const x of [...p.courses, ...p.teachers]) if (x.limits && Object.values(x.limits).every((v) => v === undefined)) delete x.limits;
   for (const a of p.assignments) {
     a.groupId ??= null;
     if (a.groupId && !findGroup(p.courses.find((c) => c.id === a.courseId), a.groupId)) a.groupId = null;

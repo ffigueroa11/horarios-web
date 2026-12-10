@@ -2,6 +2,7 @@ import { useCurrent, useProjects } from '../store/projects';
 import type { Strength } from '../domain/types';
 import { newId, slotKey } from '../domain/types';
 import { LimitField, PageHead, WeekGrid } from '../ui/common';
+import { OwnLimitsNote } from '../ui/OwnLimits';
 
 function StrengthSelect({ value, onChange, label }: { value: Strength; onChange: (v: Strength) => void; label: string }) {
   return (
@@ -38,6 +39,7 @@ export function ReglasPage() {
         </div>
         <LimitField label="Máximo de horas de clase por día" value={r.courseMaxHoursDaily} max={16} fallback={8}
           onChange={(v) => setR((x) => { x.courseMaxHoursDaily = v; })} />
+        <OwnLimitsNote owners={p.courses} href="#cursos" page="Cursos" />
       </section>
 
       <section className="card">
@@ -51,7 +53,8 @@ export function ReglasPage() {
           <LimitField label="Máximo de horas de clase por día" value={r.teacherMaxHoursDaily} max={16} fallback={8}
             onChange={(v) => setR((x) => { x.teacherMaxHoursDaily = v; })} />
         </div>
-        <p className="small muted">La disponibilidad y el máximo de días de cada profesor se configuran en “Profesores”. Limitar mucho las ventanas hace más difícil encontrar un horario.</p>
+        <OwnLimitsNote owners={p.teachers} href="#profesores" page="Profesores" />
+        <p className="small muted">La disponibilidad, el máximo de días y los límites propios de cada profesor se configuran en “Profesores”. Limitar mucho las ventanas hace más difícil encontrar un horario.</p>
       </section>
 
       <section className="card">

@@ -5,6 +5,7 @@ import type { Id, Project, Teacher } from './types';
 import { isStale, slotKey } from './types';
 import { lessons, unplaced, type Lesson } from './manual';
 import { describeUnit } from './fetResult';
+import { teacherLimits } from './limits';
 import { teacherLoad } from './validate';
 import { units } from './units';
 
@@ -90,7 +91,7 @@ export function freeTeachers(p: Project, day: number, periodId: Id): FreeTeacher
     const days = new Set(own.map((l) => l.pl.day));
     if (t.maxDays != null && !days.has(day) && days.size >= t.maxDays)
       rules.push(`Viene como máximo ${t.maxDays} día${t.maxDays === 1 ? '' : 's'} a la semana y ese día no tiene clases.`);
-    const maxDaily = p.rules.teacherMaxHoursDaily;
+    const maxDaily = teacherLimits(p, t).hoursDaily;
     if (maxDaily != null && hoursToday >= maxDaily) rules.push(`Ese día ya tiene ${hoursText(hoursToday)} de clases (máximo ${maxDaily}).`);
     if (rules.length > 0) return info('restriccion', rules);
 
