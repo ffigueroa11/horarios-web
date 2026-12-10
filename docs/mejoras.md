@@ -232,6 +232,19 @@ además de un archivo de prueba sin datos. No están en el repositorio porque co
   horas en una semana de 40 bloques). Vienen de un respaldo antiguo y no se sabe si eran horarios finales o pruebas, así
   que no cuentan como evidencia de un error de importación.
 
+**Alternativas (F3), 10 de diciembre de 2026.** Con los mismos 17 archivos, la semilla de las alternativas y el motor en
+Node, 13 generan sin cambios en 1,1 s o menos y 3 se rechazan. El que agota el tiempo tuvo 10 alternativas, cada una con
+60 s en vez de 15:
+
+| Alternativas | Resultado |
+|---|---|
+| 4 (3 de disponibilidad de un profesor y liberar todos los fijados) | Funcionan, en 0,5 a 4,1 s |
+| 6 (2 de disponibilidad y 4 de liberar los fijados de un profesor) | Sin resolver, tampoco con 60 s |
+
+La primera de la lista ya funciona, en 1,7 s. Se mantienen los 15 s y el orden: ninguna alternativa necesitó más tiempo.
+Es un solo caso difícil, medido en un computador; en un teléfono puede tardar más, y para eso está
+"Buscar con más tiempo".
+
 ### Refactorización
 
 Conviene hacerla solo al tocar cada zona:

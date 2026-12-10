@@ -14,10 +14,16 @@ e [ia.md](ia.md) mantienen sus hallazgos, resultados y diseños históricos.
 
 ## Pendientes de fases anteriores
 
-- **Fase 1 y hotfix:** probar a mano en el alojamiento el inicio de sesión con Google y con correo, y la sincronización
-  entre dos navegadores, con Firebase 13.4.0 y la CSP actual. No tiene prueba automática.
-- **Fase 2:** medir con los `.fet` reales los 15 s por alternativa y el orden de los cambios.
+- **Fase 1 y hotfix:** completar a mano en el alojamiento el inicio de sesión con Google y con correo, y la sincronización
+  entre dos navegadores. El 10 de diciembre se comprobó en producción, sin cuenta y en Chromium, Firefox y WebKit, que
+  con Firebase 13.4.0 y la CSP actual se abre la ventana de Google y que el acceso con correo llega a Firebase (rechaza
+  una clave falsa con el mensaje correcto). Falta entrar con una cuenta real y sincronizar.
 - **Accesibilidad (T9):** probar a mano con un lector de pantalla (NVDA o VoiceOver).
+- **Fase 3:** importar un `.ics` en Google Calendar, Outlook y un teléfono, y volver a importarlo corregido. El contenido
+  se contrastó con un lector ajeno al proyecto (ical.js): 256 calendarios en cuatro zonas horarias, con las horas
+  correctas antes y después del cambio de hora y sin clases en los días excluidos.
+
+La medición de los 15 s por alternativa (fase 2) se hizo el 10 de diciembre: [resultados](mejoras.md#mediciones-con-archivos-reales).
 
 ## Fases
 
@@ -25,9 +31,9 @@ e [ia.md](ia.md) mantienen sus hallazgos, resultados y diseños históricos.
 |---|---|---|
 | 0 | Saneamiento técnico y documentación | Completada (PR #13) |
 | 1 | Seguridad y persistencia | Integrada (PR #14); pendiente la validación en el alojamiento |
-| 2 | Diagnóstico avanzado de generación (F3) | Integrada (PR #17), con la CI aprobada; pendiente medir con los `.fet` reales |
+| 2 | Diagnóstico avanzado de generación (F3) | Integrada (PR #17), con la CI aprobada; medida con los `.fet` reales |
 | — | Hotfix: Firebase 13.4.0 con dependencias coherentes | Integrado (PR #15) |
-| 3 | Herramientas de uso diario (F13, F14) | Implementada en `fase-3/herramientas-uso-diario`; falta el PR y su CI |
+| 3 | Herramientas de uso diario (F13, F14) | Integrada (PR #19), con la CI aprobada y publicada; pendiente importar el `.ics` en aplicaciones reales |
 | 4 | Ampliación del modelo académico | Pendiente, según demanda |
 | 5 | Asistencia opcional con IA | Pendiente, según resultados |
 
@@ -116,6 +122,9 @@ Implementado el 10 de diciembre:
 - Sin dependencias nuevas ni cambios en el motor, la CSP, las reglas de Firestore o `cloud/`.
 - Verificación local: lint, tipos y build correctos; 202 pruebas aprobadas (7 omitidas); Playwright 78 aprobadas en los cuatro
   perfiles. `npm run test:firestore` no se ejecutó en local por falta de Java 21; queda a cargo de CI.
+
+Integrada en `main` el 10 de diciembre con el PR #19 (`47a4008`). Los cinco trabajos de CI pasaron, incluido
+`test:firestore`, y Vercel publicó la versión.
 
 Fuera de esta fase: descargar los calendarios de todos los profesores de una vez, registrar reemplazos y liberar a un
 docente en un horario completo (IA4 en [ia.md](ia.md)).

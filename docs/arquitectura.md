@@ -448,7 +448,7 @@ Con Java 21 en el PATH, `npm run test:firestore` inicia Auth y Firestore locales
 el alta, la verificación de correo, el acceso, las revisiones y las eliminaciones con el SDK. Al cambiar las reglas o el adaptador, repite también el flujo
 con dos navegadores y cuentas de prueba en el entorno de validación.
 
-El SDK de Firestore 13.2.0 usa gRPC en Node. El `override` de `package.json` fija `@grpc/grpc-js` 1.14.7
+El SDK de Firestore (Firebase 13.4.0) usa gRPC en Node. El `override` de `package.json` fija `@grpc/grpc-js` 1.14.7
 para evitar las alertas de la serie 1.9 que solicita el SDK. Al actualizar Firebase, revisa si puedes retirar ese
 ajuste con `npm audit --omit=dev` y `npm run test:firestore`.
 
